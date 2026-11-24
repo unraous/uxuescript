@@ -46,13 +46,6 @@ impl Default for Config {
 }
 
 impl Config {
-    // 此处日志系统尚未初始化完成，读取配置文件失败时将直接降级回退至默认配置。
-    fn load() -> Self {
-        let config = Self::default();
-        Self::parse(&std::fs::read_to_string(&config.paths.files["config"]).unwrap_or_default())
-            .unwrap_or(config)
-    }
-
     fn parse(content: &str) -> Result<Self> {
         let mut config: toml::Table = toml::from_str(content)?;
         let metadata = config.remove("metadata");
@@ -82,6 +75,13 @@ impl Config {
         }
         config.version = env!("CARGO_PKG_VERSION").into();
         Ok(config)
+    }
+
+    // 此处日志系统尚未初始化完成，读取配置文件失败时将直接降级回退至默认配置。
+    fn load() -> Self {
+        let config = Self::default();
+        Self::parse(&std::fs::read_to_string(&config.paths.files["config"]).unwrap_or_default())
+            .unwrap_or(config)
     }
 
     pub fn save(&self) -> Result<()> {

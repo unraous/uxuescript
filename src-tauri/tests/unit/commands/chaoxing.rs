@@ -6,10 +6,6 @@ use serde_json::{Value, json};
 
 static CONFIG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn probe(provider: &LLMProvider) -> CommandsResult<String> {
-    probe_with(provider, super::healthy()).await
-}
-
 async fn probe_with<T>(
     provider: &LLMProvider,
     action: impl std::future::Future<Output = CommandsResult<T>>,
@@ -31,6 +27,10 @@ async fn probe_with<T>(
         providers.remove(&id);
     }
     result
+}
+
+async fn probe(provider: &LLMProvider) -> CommandsResult<String> {
+    probe_with(provider, super::healthy()).await
 }
 
 fn provider(protocol: LLMProtocol, base_url: String) -> LLMProvider {

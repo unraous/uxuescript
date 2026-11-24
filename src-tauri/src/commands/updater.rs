@@ -65,6 +65,27 @@ pub async fn check_update(webview: Webview) -> CommandsResult<Option<UpdateInfo>
     }))
 }
 
+async fn finish_download(
+    task: JoinHandle<anyhow::Result<()>>,
+    downloads: &Mutex<Option<AbortHandle>>,
+) -> anyhow::Result<bool> {
+    let task_id = task.id();
+    let result = task.await;
+    let mut active = downloads.lock().await;
+    // Cancellation frees the slot before this join finishes; a newer download may already own it.
+    if active
+        .as_ref()
+        .is_some_and(|download| download.id() == task_id)
+    {
+        active.take();
+    }
+    match result {
+        Ok(result) => result.map(|()| true),
+        Err(error) if error.is_cancelled() => Ok(false),
+        Err(error) => Err(anyhow!(error)),
+    }
+}
+
 /// 下载并安装签名更新包；取消命令会中止正在读取的 HTTP 流。
 /// 安装完成返回 true，下载取消返回 false；失败返回错误。
 #[uxs_commands::command]
@@ -125,27 +146,6 @@ pub async fn download_update(
             let _ = window.emit_to("mask", "update-download-failed", ());
             Err(error.into())
         }
-    }
-}
-
-async fn finish_download(
-    task: JoinHandle<anyhow::Result<()>>,
-    downloads: &Mutex<Option<AbortHandle>>,
-) -> anyhow::Result<bool> {
-    let task_id = task.id();
-    let result = task.await;
-    let mut active = downloads.lock().await;
-    // Cancellation frees the slot before this join finishes; a newer download may already own it.
-    if active
-        .as_ref()
-        .is_some_and(|download| download.id() == task_id)
-    {
-        active.take();
-    }
-    match result {
-        Ok(result) => result.map(|()| true),
-        Err(error) if error.is_cancelled() => Ok(false),
-        Err(error) => Err(anyhow!(error)),
     }
 }
 

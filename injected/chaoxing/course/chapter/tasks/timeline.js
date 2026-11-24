@@ -56,7 +56,6 @@ export const getVideoTimelineData = async (taskDoc) => {
  */
 export const waitForTimeline = (timeline, videoEl, read) =>
   new Promise((resolve) => {
-    const observer = new MutationObserver(check);
     function check() {
       const result = videoEl.ended ? null : read();
       if (!result && !videoEl.ended) return;
@@ -64,6 +63,7 @@ export const waitForTimeline = (timeline, videoEl, read) =>
       videoEl.removeEventListener("ended", check);
       resolve(result);
     }
+    const observer = new MutationObserver(check);
     observer.observe(timeline, {
       childList: true,
       subtree: true,

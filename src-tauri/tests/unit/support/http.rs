@@ -11,14 +11,6 @@ pub struct Request {
     pub body: Value,
 }
 
-pub async fn serve(status: u16, body: String) -> (String, tokio::task::JoinHandle<Request>) {
-    let (url, requests) = serve_sequence(vec![(status, body)]).await;
-    (
-        url,
-        tokio::spawn(async move { requests.await.unwrap().remove(0) }),
-    )
-}
-
 pub async fn serve_sequence(
     responses: Vec<(u16, String)>,
 ) -> (String, tokio::task::JoinHandle<Vec<Request>>) {
@@ -75,6 +67,14 @@ pub async fn serve_sequence(
         requests
     });
     (url, request)
+}
+
+pub async fn serve(status: u16, body: String) -> (String, tokio::task::JoinHandle<Request>) {
+    let (url, requests) = serve_sequence(vec![(status, body)]).await;
+    (
+        url,
+        tokio::spawn(async move { requests.await.unwrap().remove(0) }),
+    )
 }
 
 pub fn response(protocol: &LLMProtocol, answers: Value) -> String {

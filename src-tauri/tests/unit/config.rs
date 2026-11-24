@@ -50,6 +50,10 @@ fn explicit_log_level_takes_precedence_over_old_metadata() {
     assert_eq!(loaded.log_level, log::LevelFilter::Error);
 }
 
+fn provider_key(config: &Config, id: &str) -> Option<super::llm::ApiKey> {
+    config.llm.providers.lock()[id].api_key.clone()
+}
+
 #[test]
 fn version_change_refreshes_builtin_models_and_preserves_user_settings() {
     let mut previous = Config {
@@ -92,10 +96,6 @@ fn version_change_refreshes_builtin_models_and_preserves_user_settings() {
         providers["bigmodel"].extra_body,
         presets.providers.lock()["bigmodel"].extra_body
     );
-}
-
-fn provider_key(config: &Config, id: &str) -> Option<super::llm::ApiKey> {
-    config.llm.providers.lock()[id].api_key.clone()
 }
 
 #[test]

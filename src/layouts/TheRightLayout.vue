@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import TheChaoxingWebviewController from "@/components/TheChaoxingWebviewController.vue";
 import TheCourseDashboard from "@/components/TheCourseDashboard.vue";
+import TheChaoxingTabs from "@/components/TheChaoxingTabs.vue";
 </script>
 
 <template>
   <div class="right-container">
     <TheCourseDashboard class="dashboard" />
+    <TheChaoxingTabs class="tabs" />
     <div class="chaoxing-webview">
       <TheChaoxingWebviewController class="controller" />
     </div>
@@ -22,7 +24,12 @@ import TheCourseDashboard from "@/components/TheCourseDashboard.vue";
 
 .dashboard {
   width: 96%;
-  height: 36vh;
+  height: 33vh;
+}
+
+.tabs {
+  width: 48vw;
+  height: 3vh;
 }
 
 .chaoxing-webview {

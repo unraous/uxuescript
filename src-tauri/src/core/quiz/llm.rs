@@ -23,6 +23,35 @@ pub struct AnswerItem {
     pub content: String,
 }
 
+/// 只重新请求格式错误的批次，已成功批次留在原任务结果中。
+async fn solve_batch(
+    client: &reqwest::Client,
+    provider: &LLMProvider,
+    model: &str,
+    batch: &Batch,
+    pool: &RequestPool,
+) -> Result<Vec<AnswerItem>> {
+    const MAX_RETRIES: u32 = 2;
+    let prompt = prompt::build(batch).await?;
+    for attempt in 0..=MAX_RETRIES {
+        let result = protocol::solve(client, provider, model, batch, &prompt, pool).await;
+        match result {
+            Err(error) if error.is::<AnswerError>() && attempt < MAX_RETRIES => {
+                log::warn!(
+                    "题号 {}–{} 的批次{}，重试 {}/{}",
+                    batch.questions[0].question.data.id,
+                    batch.questions[batch.questions.len() - 1].question.data.id,
+                    error,
+                    attempt + 1,
+                    MAX_RETRIES
+                );
+            }
+            result => return result,
+        }
+    }
+    unreachable!("最后一次求解直接返回结果")
+}
+
 /// 按配置分批求解整份卷面。
 pub async fn solve(
     provider: &LLMProvider,
@@ -97,35 +126,6 @@ pub async fn solve(
     }
 
     Ok(all_answers)
-}
-
-/// 只重新请求格式错误的批次，已成功批次留在原任务结果中。
-async fn solve_batch(
-    client: &reqwest::Client,
-    provider: &LLMProvider,
-    model: &str,
-    batch: &Batch,
-    pool: &RequestPool,
-) -> Result<Vec<AnswerItem>> {
-    const MAX_RETRIES: u32 = 2;
-    let prompt = prompt::build(batch).await?;
-    for attempt in 0..=MAX_RETRIES {
-        let result = protocol::solve(client, provider, model, batch, &prompt, pool).await;
-        match result {
-            Err(error) if error.is::<AnswerError>() && attempt < MAX_RETRIES => {
-                log::warn!(
-                    "题号 {}–{} 的批次{}，重试 {}/{}",
-                    batch.questions[0].question.data.id,
-                    batch.questions[batch.questions.len() - 1].question.data.id,
-                    error,
-                    attempt + 1,
-                    MAX_RETRIES
-                );
-            }
-            result => return result,
-        }
-    }
-    unreachable!("最后一次求解直接返回结果")
 }
 
 #[cfg(test)]

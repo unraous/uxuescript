@@ -76,21 +76,6 @@ fn collect<'a>(
     }
 }
 
-/// 同一材料的题优先同批；按题数拆分时保留全部祖先材料和稳定引用。
-pub(super) fn prepare(folio: Folio, size: usize) -> Result<Vec<Batch>> {
-    let mut leaves = Vec::new();
-    collect(&folio.entries, "p", &[], &mut leaves);
-    validate(&leaves)?;
-
-    let mut batches = Vec::new();
-    for group in leaves.chunk_by(same_passages) {
-        for chunk in group.chunks(size) {
-            batches.push(assemble(chunk, &folio.context));
-        }
-    }
-    Ok(batches)
-}
-
 fn validate(leaves: &[Leaf<'_>]) -> Result<()> {
     if leaves.is_empty() {
         bail!("接收到空的题目列表");
@@ -162,6 +147,21 @@ fn assemble(leaves: &[Leaf<'_>], context: &FolioContext) -> Batch {
         materials,
         questions,
     }
+}
+
+/// 同一材料的题优先同批；按题数拆分时保留全部祖先材料和稳定引用。
+pub(super) fn prepare(folio: Folio, size: usize) -> Result<Vec<Batch>> {
+    let mut leaves = Vec::new();
+    collect(&folio.entries, "p", &[], &mut leaves);
+    validate(&leaves)?;
+
+    let mut batches = Vec::new();
+    for group in leaves.chunk_by(same_passages) {
+        for chunk in group.chunks(size) {
+            batches.push(assemble(chunk, &folio.context));
+        }
+    }
+    Ok(batches)
 }
 
 #[cfg(test)]

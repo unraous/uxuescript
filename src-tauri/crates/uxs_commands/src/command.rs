@@ -22,30 +22,6 @@ impl WebviewScope {
     }
 }
 
-pub(super) fn expand(
-    args: proc_macro::TokenStream,
-    input: proc_macro::TokenStream,
-) -> proc_macro::TokenStream {
-    let parser = syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated;
-    let args = match syn::parse::Parser::parse(parser, args) {
-        Ok(args) => args,
-        Err(error) => return error.into_compile_error().into(),
-    };
-    if let Err(error) = parse_webview_args(&args) {
-        return error.into_compile_error().into();
-    }
-    let mut function = syn::parse_macro_input!(input as syn::ItemFn);
-    let attrs = std::mem::take(&mut function.attrs);
-
-    quote::quote! {
-        #(#attrs)*
-        #[tauri::command]
-        #[specta::specta]
-        #function
-    }
-    .into()
-}
-
 pub(super) fn parse_webview_args(
     args: &syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>,
 ) -> syn::Result<Vec<WebviewScope>> {
@@ -90,6 +66,30 @@ pub(super) fn parse_webview_args(
         }
     }
     Ok(scopes)
+}
+
+pub(super) fn expand(
+    args: proc_macro::TokenStream,
+    input: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    let parser = syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated;
+    let args = match syn::parse::Parser::parse(parser, args) {
+        Ok(args) => args,
+        Err(error) => return error.into_compile_error().into(),
+    };
+    if let Err(error) = parse_webview_args(&args) {
+        return error.into_compile_error().into();
+    }
+    let mut function = syn::parse_macro_input!(input as syn::ItemFn);
+    let attrs = std::mem::take(&mut function.attrs);
+
+    quote::quote! {
+        #(#attrs)*
+        #[tauri::command]
+        #[specta::specta]
+        #function
+    }
+    .into()
 }
 
 impl CommandEntry {

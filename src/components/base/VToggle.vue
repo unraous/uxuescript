@@ -53,22 +53,6 @@ const animateRelease = () => {
   });
 };
 
-const handlePointerLeave = (event: PointerEvent) => {
-  scaleFeedback.handlePointerLeave(event);
-  animateRelease();
-  syncBallState(modelValue);
-};
-
-const handlePointerDown = (event: PointerEvent) => {
-  scaleFeedback.handlePointerDown(event);
-  animatePress();
-};
-
-const handlePointerUp = (event: PointerEvent) => {
-  scaleFeedback.handlePointerUp(event);
-  animateRelease();
-};
-
 const playBallAppear = (ballElement: HTMLElement) => {
   gsap.set(ballElement, { autoAlpha: 1, y: -50 });
   gsap.to(ballElement, {
@@ -118,6 +102,22 @@ const animateStateChange = (wasOn: boolean, isOn: boolean) => {
       syncBallState(isOn);
     },
   });
+};
+
+const handlePointerLeave = (event: PointerEvent) => {
+  scaleFeedback.handlePointerLeave(event);
+  animateRelease();
+  syncBallState(modelValue);
+};
+
+const handlePointerDown = (event: PointerEvent) => {
+  scaleFeedback.handlePointerDown(event);
+  animatePress();
+};
+
+const handlePointerUp = (event: PointerEvent) => {
+  scaleFeedback.handlePointerUp(event);
+  animateRelease();
 };
 
 watch(

@@ -10,13 +10,6 @@ use tokio::time::{Duration, Instant};
 #[path = "llm/folio.rs"]
 mod folio_flow;
 
-async fn solve(
-    provider: &LLMProvider,
-    questions: Vec<Question>,
-) -> anyhow::Result<Vec<AnswerItem>> {
-    super::solve(provider, folio(questions), Default::default(), false).await
-}
-
 fn folio(questions: Vec<Question>) -> Folio {
     Folio {
         entries: questions.into_iter().map(Entry::Question).collect(),
@@ -37,6 +30,13 @@ fn questions(count: usize) -> Vec<Question> {
             images: Vec::new(),
         })
         .collect()
+}
+
+async fn solve(
+    provider: &LLMProvider,
+    questions: Vec<Question>,
+) -> anyhow::Result<Vec<AnswerItem>> {
+    super::solve(provider, folio(questions), Default::default(), false).await
 }
 
 #[tokio::test]

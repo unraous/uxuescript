@@ -60,24 +60,6 @@ const assertExamSupported = () => {
 };
 
 /**
- * 初始化：恢复存储的进度和配置；首次运行时创建并保存。
- * @param {string} key 当前考试的存储键。
- * @returns {Promise<ExamRun|null>} 用户取消时返回 null。
- */
-const initialize = async (key) => {
-  assertExamSupported();
-  /** @type {ExamRun|null} */
-  let run = await invoke("read_exam_state", { key });
-  if (!run) {
-    run = await startRun();
-    if (!run) return null;
-    await invoke("save_exam_state", { key, value: run });
-  }
-  config.switchingCd = run.config.switchingCd;
-  return run;
-};
-
-/**
  * 确认新运行并建立采集进度。
  * @returns {Promise<ExamRun|null>} 用户取消时返回 null。
  */
@@ -99,6 +81,24 @@ const startRun = async () => {
     pages: [],
     answers: [],
   };
+};
+
+/**
+ * 初始化：恢复存储的进度和配置；首次运行时创建并保存。
+ * @param {string} key 当前考试的存储键。
+ * @returns {Promise<ExamRun|null>} 用户取消时返回 null。
+ */
+const initialize = async (key) => {
+  assertExamSupported();
+  /** @type {ExamRun|null} */
+  let run = await invoke("read_exam_state", { key });
+  if (!run) {
+    run = await startRun();
+    if (!run) return null;
+    await invoke("save_exam_state", { key, value: run });
+  }
+  config.switchingCd = run.config.switchingCd;
+  return run;
 };
 
 /**

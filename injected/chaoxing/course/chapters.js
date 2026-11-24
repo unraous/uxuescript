@@ -84,7 +84,6 @@ const unlockedChapters = (blocking) => {
     return unlocked;
   };
   return new Promise((resolve) => {
-    const observer = new MutationObserver(onChange);
     function onChange() {
       const unlocked = check();
       if (unlocked.length || blocking.length === 0) {
@@ -92,6 +91,7 @@ const unlockedChapters = (blocking) => {
         resolve(unlocked);
       }
     }
+    const observer = new MutationObserver(onChange);
     observer.observe(document, {
       subtree: true,
       childList: true,

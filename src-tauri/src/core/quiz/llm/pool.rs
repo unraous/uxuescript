@@ -3,6 +3,32 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
 use tokio::time::{Duration, Instant};
 
+/// 同一次求解的批次共享限流冷却；恢复后错开发送，避免一起重试。
+#[derive(Default)]
+struct Cooldown(Mutex<Option<Instant>>);
+
+impl Cooldown {
+    async fn wait(&self) {
+        loop {
+            let mut next = self.0.lock().await;
+            let Some(deadline) = *next else { return };
+            if deadline <= Instant::now() {
+                *next = Some(Instant::now() + Duration::from_millis(250));
+                return;
+            }
+            // 等待期间释放锁，使其他批次收到 429 时仍能延长冷却。
+            drop(next);
+            tokio::time::sleep_until(deadline).await;
+        }
+    }
+
+    async fn defer(&self, delay: Duration) {
+        let mut next = self.0.lock().await;
+        let deadline = Instant::now() + delay;
+        *next = Some(next.map_or(deadline, |current| current.max(deadline)));
+    }
+}
+
 /// 同一次求解共用请求许可、限流冷却和串行恢复状态。
 pub(super) struct RequestPool {
     slots: Semaphore,
@@ -76,32 +102,6 @@ impl RequestPool {
         }
 
         unreachable!("最后一次请求直接返回响应")
-    }
-}
-
-/// 同一次求解的批次共享限流冷却；恢复后错开发送，避免一起重试。
-#[derive(Default)]
-struct Cooldown(Mutex<Option<Instant>>);
-
-impl Cooldown {
-    async fn wait(&self) {
-        loop {
-            let mut next = self.0.lock().await;
-            let Some(deadline) = *next else { return };
-            if deadline <= Instant::now() {
-                *next = Some(Instant::now() + Duration::from_millis(250));
-                return;
-            }
-            // 等待期间释放锁，使其他批次收到 429 时仍能延长冷却。
-            drop(next);
-            tokio::time::sleep_until(deadline).await;
-        }
-    }
-
-    async fn defer(&self, delay: Duration) {
-        let mut next = self.0.lock().await;
-        let deadline = Instant::now() + delay;
-        *next = Some(next.map_or(deadline, |current| current.max(deadline)));
     }
 }
 

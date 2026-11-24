@@ -14,6 +14,32 @@ pub(super) struct ProjectCommands {
     pub(super) permissions_dir: PathBuf,
 }
 
+fn parse_source_file(source: &SourceFile) -> Vec<CommandEntry> {
+    let content = fs::read_to_string(&source.path).unwrap_or_else(|error| {
+        panic!(
+            "uxs_commands: failed to read {}: {error}",
+            source.path.display()
+        )
+    });
+    let syntax_tree = syn::parse_file(&content).unwrap_or_else(|error| {
+        panic!(
+            "uxs_commands: failed to parse {}: {error}",
+            source.path.display()
+        )
+    });
+    let mut visitor = CommandVisitor {
+        module_name: source.module_name.clone(),
+        commands: Vec::new(),
+    };
+    visitor.visit_file(&syntax_tree);
+    visitor.commands
+}
+
+fn parse_source_files(source_files: &[SourceFile]) -> Vec<CommandEntry> {
+    // Attribute arguments use proc-macro token streams, which must be parsed on the proc-macro thread.
+    source_files.iter().flat_map(parse_source_file).collect()
+}
+
 impl ProjectCommands {
     pub(super) fn collect() -> Self {
         let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
@@ -43,30 +69,4 @@ impl ProjectCommands {
             permissions_dir: manifest_path.join("permissions"),
         }
     }
-}
-
-fn parse_source_file(source: &SourceFile) -> Vec<CommandEntry> {
-    let content = fs::read_to_string(&source.path).unwrap_or_else(|error| {
-        panic!(
-            "uxs_commands: failed to read {}: {error}",
-            source.path.display()
-        )
-    });
-    let syntax_tree = syn::parse_file(&content).unwrap_or_else(|error| {
-        panic!(
-            "uxs_commands: failed to parse {}: {error}",
-            source.path.display()
-        )
-    });
-    let mut visitor = CommandVisitor {
-        module_name: source.module_name.clone(),
-        commands: Vec::new(),
-    };
-    visitor.visit_file(&syntax_tree);
-    visitor.commands
-}
-
-fn parse_source_files(source_files: &[SourceFile]) -> Vec<CommandEntry> {
-    // Attribute arguments use proc-macro token streams, which must be parsed on the proc-macro thread.
-    source_files.iter().flat_map(parse_source_file).collect()
 }

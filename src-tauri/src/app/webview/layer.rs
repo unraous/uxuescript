@@ -42,48 +42,6 @@ pub trait WebviewLayer {
     fn set_layer(&self, layer: i32) -> impl std::future::Future<Output = Result<()>> + Send;
 }
 
-impl WebviewLayer for Webview {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    async fn set_layer(&self, layer: i32) -> Result<()> {
-        // The spawned operation completes its native move and state update even if
-        // the caller stops awaiting the result.
-        let webview = self.clone();
-        tokio::spawn(async move { set_layer(&webview, layer).await })
-            .await
-            .context("WebView 层级任务异常结束")?
-    }
-
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    async fn set_layer(&self, _layer: i32) -> Result<()> {
-        log::warn!("当前平台不支持调整 WebView [{}] 层级", self.label());
-        Ok(())
-    }
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn set_layer(webview: &Webview, layer: i32) -> Result<()> {
-    let window = webview.window();
-    let layers = window.state::<Layers>();
-    let order = layers
-        .0
-        .lock()
-        .get(window.label())
-        .cloned()
-        .context("窗口的 WebView 层级尚未初始化")?;
-    let mut order = order.lock().await;
-    update_order(&mut order, webview.label(), layer, |anchor| async {
-        let anchor = anchor
-            .map(|label| {
-                window
-                    .get_webview(&label)
-                    .with_context(|| format!("未找到同级 WebView: {label}"))
-            })
-            .transpose()?;
-        move_view(webview, anchor.as_ref()).await
-    })
-    .await
-}
-
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 async fn update_order<F, Fut>(
     order: &mut Vec<Entry>,
@@ -134,19 +92,6 @@ async fn native_handle(webview: &Webview) -> Result<usize> {
     receiver.await.context("获取 WebView 原生句柄未执行")?
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn move_view(webview: &Webview, anchor: Option<&Webview>) -> Result<()> {
-    let anchor = match anchor {
-        Some(view) => Some(native_handle(view).await?),
-        None => None,
-    };
-    let (sender, receiver) = tokio::sync::oneshot::channel();
-    webview.with_webview(move |view| {
-        let _ = sender.send(move_native(view, anchor));
-    })?;
-    receiver.await.context("WebView 层级操作未执行")?
-}
-
 #[cfg(target_os = "macos")]
 fn move_native(webview: tauri::webview::PlatformWebview, anchor: Option<usize>) -> Result<()> {
     use objc2_app_kit::{NSView, NSWindowOrderingMode};
@@ -195,6 +140,61 @@ fn move_native(webview: tauri::webview::PlatformWebview, anchor: Option<usize>) 
         )?;
     }
     Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+async fn move_view(webview: &Webview, anchor: Option<&Webview>) -> Result<()> {
+    let anchor = match anchor {
+        Some(view) => Some(native_handle(view).await?),
+        None => None,
+    };
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    webview.with_webview(move |view| {
+        let _ = sender.send(move_native(view, anchor));
+    })?;
+    receiver.await.context("WebView 层级操作未执行")?
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+async fn set_layer(webview: &Webview, layer: i32) -> Result<()> {
+    let window = webview.window();
+    let layers = window.state::<Layers>();
+    let order = layers
+        .0
+        .lock()
+        .get(window.label())
+        .cloned()
+        .context("窗口的 WebView 层级尚未初始化")?;
+    let mut order = order.lock().await;
+    update_order(&mut order, webview.label(), layer, |anchor| async {
+        let anchor = anchor
+            .map(|label| {
+                window
+                    .get_webview(&label)
+                    .with_context(|| format!("未找到同级 WebView: {label}"))
+            })
+            .transpose()?;
+        move_view(webview, anchor.as_ref()).await
+    })
+    .await
+}
+
+impl WebviewLayer for Webview {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    async fn set_layer(&self, layer: i32) -> Result<()> {
+        // The spawned operation completes its native move and state update even if
+        // the caller stops awaiting the result.
+        let webview = self.clone();
+        tokio::spawn(async move { set_layer(&webview, layer).await })
+            .await
+            .context("WebView 层级任务异常结束")?
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    async fn set_layer(&self, _layer: i32) -> Result<()> {
+        log::warn!("当前平台不支持调整 WebView [{}] 层级", self.label());
+        Ok(())
+    }
 }
 
 #[cfg(test)]

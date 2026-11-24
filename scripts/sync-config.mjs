@@ -5,6 +5,12 @@ import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** @param {string} path */
+function read(path) {
+  return readFileSync(resolve(root, path), "utf8");
+}
+
 const config = /** @type {typeof import("../config/build.json")} */ (
   JSON.parse(read("config/build.json"))
 );
@@ -13,11 +19,6 @@ const profile = process.env.UXS_MSI_PROFILE === "mock" ? "mock" : "default";
 const identifier =
   profile === "mock" ? config.app.mock_identifier : config.app.identifier;
 const msi = config.msi[profile];
-
-/** @param {string} path */
-function read(path) {
-  return readFileSync(resolve(root, path), "utf8");
-}
 
 /**
  * @param {string} path

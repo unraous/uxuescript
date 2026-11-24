@@ -66,6 +66,13 @@ pub(super) fn instructions(batch: &Batch) -> Result<String> {
     Ok(text)
 }
 
+fn append_images(parts: &mut Vec<Part>, images: impl Iterator<Item = Image>) {
+    for image in images {
+        parts.push(Part::Text(format!("{} 的 [{}]", image.owner, image.marker)));
+        parts.push(Part::Image(image));
+    }
+}
+
 /// 文本与图片按课业背景、材料、题目排列，协议层只负责编码。
 pub(super) fn assemble(batch: &Batch, images: Vec<Image>, system: String) -> Result<Prompt> {
     let mut parts = Vec::new();
@@ -89,13 +96,6 @@ pub(super) fn assemble(batch: &Batch, images: Vec<Image>, system: String) -> Res
     parts.push(Part::Text(json!({"questions": questions}).to_string()));
     append_images(&mut parts, images);
     Ok(Prompt { system, parts })
-}
-
-fn append_images(parts: &mut Vec<Part>, images: impl Iterator<Item = Image>) {
-    for image in images {
-        parts.push(Part::Text(format!("{} 的 [{}]", image.owner, image.marker)));
-        parts.push(Part::Image(image));
-    }
 }
 
 pub(super) async fn build(batch: &Batch) -> Result<Prompt> {

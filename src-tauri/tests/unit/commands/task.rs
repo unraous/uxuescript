@@ -1,6 +1,20 @@
 use super::*;
 use serde_json::json;
 
+fn exam_state() -> ExamRun {
+    serde_json::from_value(json!({
+            "phase": "collect", "index": 0, "config": {"switchingCd": null},
+            "entries": [{"id": "q1", "start": 0}], "answers": [],
+            "pages": [{"font": [0, 128, 255], "context": {}, "entries": [
+                {"type": "question", "data": {
+                    "id": "1", "kind": "单选题", "stem": "[图片1]", "options": [],
+                    "images": [{"marker": "图片1", "url": "https://p.cldisk.com/1.png"}]
+                }}
+            ]}]
+    }))
+    .unwrap()
+}
+
 #[test]
 fn task_resume_is_one_use_and_clear_discards_all_state() {
     let session = TaskSession::default();
@@ -25,20 +39,6 @@ fn task_resume_is_one_use_and_clear_discards_all_state() {
     assert!(state.completed_task.is_none());
     assert!(state.exam.is_none());
     assert!(!state.course_active);
-}
-
-fn exam_state() -> ExamRun {
-    serde_json::from_value(json!({
-            "phase": "collect", "index": 0, "config": {"switchingCd": null},
-            "entries": [{"id": "q1", "start": 0}], "answers": [],
-            "pages": [{"font": [0, 128, 255], "context": {}, "entries": [
-                {"type": "question", "data": {
-                    "id": "1", "kind": "单选题", "stem": "[图片1]", "options": [],
-                    "images": [{"marker": "图片1", "url": "https://p.cldisk.com/1.png"}]
-                }}
-            ]}]
-    }))
-    .unwrap()
 }
 
 #[test]

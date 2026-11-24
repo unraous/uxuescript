@@ -1,50 +1,50 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from "vue";
+import { onUnmounted, ref, watch } from "vue";
 
 const props = defineProps<{ value: string | number }>();
 defineSlots<{ default(props: { value: string | number }): unknown }>();
 
-const current = ref(props.value);
+const current = ref<string | number | null>(props.value);
 const incoming = ref<string | number | null>(null);
-const isRolling = ref(false);
-const duration = 240;
+const duration = 200;
 let disposed = false;
-let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+let transitionTimer: ReturnType<typeof setTimeout> | null = null;
 
 const cleanupTimer = () => {
-  if (safetyTimer !== null) clearTimeout(safetyTimer);
-  safetyTimer = null;
+  if (transitionTimer !== null) clearTimeout(transitionTimer);
+  transitionTimer = null;
 };
 
-const startTransition = async () => {
-  if (disposed || incoming.value !== null || props.value === current.value) return;
-  incoming.value = props.value;
-  // 先挂载待入场内容，再启动动画。
-  await nextTick();
-  if (disposed) return;
-  isRolling.value = true;
-  safetyTimer = setTimeout(commitTransition, duration + 40);
-};
-
-const commitTransition = async () => {
+const commitTransition = () => {
   if (disposed || incoming.value === null) return;
   cleanupTimer();
   current.value = incoming.value;
   incoming.value = null;
-  isRolling.value = false;
-  // 卸载上一轮入场节点，下一轮只取最新值。
-  await nextTick();
-  void startTransition();
+};
+
+const startEnter = () => {
+  cleanupTimer();
+  current.value = null;
+  transitionTimer = setTimeout(commitTransition, duration + 40);
+};
+
+const startTransition = () => {
+  if (disposed || incoming.value !== null || props.value === current.value)
+    return;
+  incoming.value = props.value;
+  transitionTimer = setTimeout(startEnter, duration + 40);
 };
 
 const onAnimationEnd = (event: AnimationEvent) => {
   if (event.target !== event.currentTarget) return;
   const element = event.currentTarget as HTMLElement;
   if (event.animationName !== getComputedStyle(element).animationName) return;
-  void commitTransition();
+  if (current.value === null) commitTransition();
+  else startEnter();
 };
 
-watch(() => props.value, startTransition);
+// 提交后等上一轮入场节点卸载，再读取最新值。
+watch([() => props.value, incoming], startTransition, { flush: "post" });
 onUnmounted(() => {
   disposed = true;
   cleanupTimer();
@@ -52,14 +52,21 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="roll-viewport" :style="{ '--roll-duration': `${duration}ms` }">
-    <div class="roll-item" :class="{ 'roll-out': isRolling }">
+  <div
+    class="roll-viewport"
+    :style="{ '--roll-duration': `${duration}ms` }"
+  >
+    <div
+      v-if="current !== null"
+      class="roll-item"
+      :class="{ 'roll-out': incoming !== null }"
+      @animationend="onAnimationEnd"
+    >
       <slot :value="current" />
     </div>
     <div
-      v-if="incoming !== null"
+      v-if="current === null && incoming !== null"
       class="roll-item roll-in"
-      :class="{ 'roll-active': isRolling }"
       @animationend="onAnimationEnd"
     >
       <slot :value="incoming" />
@@ -89,25 +96,29 @@ onUnmounted(() => {
 }
 
 /* 位移覆盖容器高度与内容自身高度，适应不同字号和多行内容。 */
-.roll-in {
-  transform: translateY(calc(-100% - 100cqh));
-}
-
 .roll-out {
-  animation: rollOut var(--roll-duration) cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  animation: rollOut var(--roll-duration) ease-in forwards;
 }
 
-.roll-in.roll-active {
+.roll-in {
   animation: rollIn var(--roll-duration) cubic-bezier(0.25, 1, 0.5, 1) forwards;
 }
 
 @keyframes rollOut {
-  from { transform: translateY(0); }
-  to { transform: translateY(calc(100% + 100cqh)); }
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(100% + 100cqh));
+  }
 }
 
 @keyframes rollIn {
-  from { transform: translateY(calc(-100% - 100cqh)); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(calc(-100% - 100cqh));
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 </style>

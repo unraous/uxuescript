@@ -41,12 +41,6 @@ async fn notify_exit_animation(window: &Window) {
     }
 }
 
-async fn close(window: Window) {
-    log::debug!("执行程序收尾工作，即将关闭应用");
-    prepare_exit(&window).await;
-    window.destroy().ok();
-}
-
 /// Run the same exit animation and state flush before an updater exits the process directly.
 pub async fn prepare_exit(window: &Window) {
     tokio::join!(
@@ -54,6 +48,12 @@ pub async fn prepare_exit(window: &Window) {
         notify_exit_animation(window),
         flush_app_state(),
     );
+}
+
+async fn close(window: Window) {
+    log::debug!("执行程序收尾工作，即将关闭应用");
+    prepare_exit(&window).await;
+    window.destroy().ok();
 }
 
 fn resize(webview: &Webview, size: LogicalSize<f64>) -> Result<()> {
