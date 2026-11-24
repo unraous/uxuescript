@@ -9,8 +9,8 @@ import {
   type TaskProgressPayload,
   commands,
 } from "@/services/cmds";
-import TheCourseCover from "./TheCourseCover.vue";
-import TheCourseProgressBar from "./TheCourseProgressBar.vue";
+import TheCourseCover from "./TheCourseDashboard/TheCourseCover.vue";
+import TheCourseProgressBar from "./shared/TheCourseProgressBar.vue";
 import VRollTransition from "@/components/base/VRollTransition.vue";
 import { showError } from "@/services/errors";
 import { label, translated } from "@/labels";

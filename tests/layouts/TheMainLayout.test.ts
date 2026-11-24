@@ -22,10 +22,10 @@ vi.mock("@/components/TheMenuBar.vue", () => ({
 vi.mock("@/components/TheBottomBar.vue", () => ({
   default: { template: "<div/>" },
 }));
-vi.mock("@/layouts/TheLeftLayout.vue", () => ({
+vi.mock("@/layouts/TheMainLayout/TheLeftLayout.vue", () => ({
   default: { template: "<div/>" },
 }));
-vi.mock("@/layouts/TheRightLayout.vue", () => ({
+vi.mock("@/layouts/TheMainLayout/TheRightLayout.vue", () => ({
   default: { template: "<div/>" },
 }));
 

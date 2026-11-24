@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import TheMenuBar from "@/components/TheMenuBar.vue";
-import TheLeftLayout from "./TheLeftLayout.vue";
-import TheRightLayout from "./TheRightLayout.vue";
+import TheLeftLayout from "./TheMainLayout/TheLeftLayout.vue";
+import TheRightLayout from "./TheMainLayout/TheRightLayout.vue";
 import { onMounted, onUnmounted } from "vue";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { UnlistenFn } from "@tauri-apps/api/event";

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useId } from "vue";
-import VTextBox from "./VTextBox.vue";
+import VTextBox from "./shared/VTextBox.vue";
 import VLabel from "./shared/VLabel.vue";
 
 const {

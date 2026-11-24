@@ -2,7 +2,7 @@
 import { emitTo } from "@tauri-apps/api/event";
 import { gsap } from "gsap";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import TheCourseProgressBar from "@/components/TheCourseProgressBar.vue";
+import TheCourseProgressBar from "@/components/shared/TheCourseProgressBar.vue";
 import { useScaleFeedback } from "@/composables/useScaleFeedback";
 import { commands } from "@/services/cmds";
 import { showError } from "@/services/errors";
