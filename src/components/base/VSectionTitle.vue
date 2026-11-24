@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import VLabel from "./VLabel.vue";
+import VLabel from "./shared/VLabel.vue";
 
 const { text } = defineProps<{ text: string }>();
 </script>

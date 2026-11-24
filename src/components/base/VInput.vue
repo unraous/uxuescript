@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from "vue";
 import VTextBox from "./VTextBox.vue";
-import VLabel from "./VLabel.vue";
+import VLabel from "./shared/VLabel.vue";
 
 const {
   modelValue,

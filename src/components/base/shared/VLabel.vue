@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { onUnmounted, ref, useAttrs, useId } from "vue";
-import VAnnotation from "./VAnnotation.vue";
-import VRollTransition from "./VRollTransition.vue";
+import VAnnotation from "../VAnnotation.vue";
+import VRollTransition from "../VRollTransition.vue";
 
 defineOptions({ inheritAttrs: false });
 

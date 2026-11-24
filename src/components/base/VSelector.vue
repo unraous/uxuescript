@@ -12,7 +12,7 @@ import {
   useId,
   watch,
 } from "vue";
-import VLabel from "./VLabel.vue";
+import VLabel from "./shared/VLabel.vue";
 import VRollTransition from "./VRollTransition.vue";
 import VSelectorDropdown from "./VSelector/Dropdown.vue";
 import VSelectorEditor from "./VSelector/Editor.vue";

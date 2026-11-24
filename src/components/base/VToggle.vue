@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, useId, watch } from "vue";
 import { gsap } from "gsap";
-import VLabel from "./VLabel.vue";
+import VLabel from "./shared/VLabel.vue";
 import { useScaleFeedback } from "@/composables/useScaleFeedback";
 
 const {
