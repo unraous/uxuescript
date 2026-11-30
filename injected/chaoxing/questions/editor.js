@@ -27,6 +27,13 @@ export async function fillEditor(textarea, content, save) {
     : null;
   if (save) {
     assert(button, `未找到编辑器保存按钮: ${textarea.id}`);
+    if (
+      editor.body.matches(":focus") &&
+      page.getComputedStyle(button).display === "none"
+    ) {
+      // 暂存会隐藏按钮，已聚焦的 body 再次 focus 不会触发 DOM 事件。
+      editor.body.blur();
+    }
   }
   editor.focus();
   if (button) {
