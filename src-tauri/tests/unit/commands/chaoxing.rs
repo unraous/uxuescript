@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::quiz::{Entry, Question};
 use crate::config::llm::{LLMProtocol, LLMProvider};
 use crate::test_support::http::input_questions;
 use crate::test_support::http::{response, serve, serve_sequence};

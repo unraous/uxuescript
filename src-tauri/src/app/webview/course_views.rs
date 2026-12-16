@@ -1,4 +1,5 @@
 mod navigation;
+mod runtime;
 mod tabs;
 
 use super::layer::{COURSE, Layers, WebviewLayer};
@@ -11,8 +12,8 @@ use crate::core::{
     url::{Type, classify},
 };
 use anyhow::{Context, Result};
-use navigation::UrlStack;
 use parking_lot::Mutex;
+pub(crate) use runtime::CourseRuntime;
 use std::collections::HashMap;
 pub use tabs::CourseTabs;
 use tabs::{after_close, check_open, index, startup_order};
@@ -27,10 +28,12 @@ fn label(id: Uuid) -> String {
     format!("{PREFIX}{id}")
 }
 
+pub(crate) fn course_id(label: &str) -> Option<Uuid> {
+    Uuid::try_parse(label.strip_prefix(PREFIX)?).ok()
+}
+
 pub fn is_course(label: &str) -> bool {
-    label
-        .strip_prefix(PREFIX)
-        .is_some_and(|id| Uuid::try_parse(id).is_ok())
+    course_id(label).is_some()
 }
 
 fn configure_profile(
@@ -89,26 +92,26 @@ fn view(window: &Window, id: Uuid) -> Result<Webview> {
 }
 
 pub struct CourseViews {
-    histories: Mutex<HashMap<Uuid, UrlStack>>,
+    runtimes: Mutex<HashMap<Uuid, CourseRuntime>>,
     // Serialize native changes without holding the configuration lock across await.
     changes: tokio::sync::Mutex<()>,
 }
 
 impl CourseViews {
     fn from_tabs(tabs: &TabsConfig) -> Self {
-        let histories = tabs
+        let runtimes = tabs
             .items
             .iter()
-            .map(|tab| (tab.id, UrlStack::default()))
+            .map(|tab| (tab.id, CourseRuntime::default()))
             .collect();
         Self {
-            histories: Mutex::new(histories),
+            runtimes: Mutex::new(runtimes),
             changes: tokio::sync::Mutex::new(()),
         }
     }
 
     pub fn tabs(&self) -> CourseTabs {
-        CourseTabs::from(&*CONFIG.tabs.lock())
+        self.snapshot(&CONFIG.tabs.lock())
     }
 
     pub fn init(&self, window: &Window) -> Result<Vec<Webview>> {
@@ -148,7 +151,7 @@ impl CourseViews {
 
     fn register(&self, tab: Tab) {
         let mut tabs = CONFIG.tabs.lock();
-        tabs.active = tab.id;
+        self.set_active(&mut tabs, tab.id);
         tabs.items.push(tab);
     }
 
@@ -157,9 +160,9 @@ impl CourseViews {
         let id = tab.id;
         check_open(&CONFIG.tabs.lock(), id)?;
         // Register before add_child can fire its first page-load callback.
-        self.histories.lock().insert(id, UrlStack::default());
+        self.runtimes.lock().insert(id, CourseRuntime::default());
         if let Err(error) = mount_webview(window, id).await {
-            self.histories.lock().remove(&id);
+            self.runtimes.lock().remove(&id);
             return Err(error);
         }
         self.register(tab);
@@ -170,14 +173,14 @@ impl CourseViews {
         let _change = self.changes.lock().await;
         index(&CONFIG.tabs.lock(), id)?;
         view(window, id)?.set_layer(COURSE).await?;
-        CONFIG.tabs.lock().active = id;
+        self.set_active(&mut CONFIG.tabs.lock(), id);
         Ok(())
     }
 
     fn remove(&self, tabs: &mut TabsConfig, index: usize, next: Uuid) {
         let removed = tabs.items.remove(index);
-        tabs.active = next;
-        self.histories.lock().remove(&removed.id);
+        self.set_active(tabs, next);
+        self.runtimes.lock().remove(&removed.id);
     }
 
     pub async fn close(&self, window: &Window, id: Uuid) -> Result<()> {

@@ -39,11 +39,11 @@ fn restores_active_view_last_without_moving_the_tab() {
 #[test]
 fn limits_new_tabs_without_blocking_restore() {
     let mut tabs = TabsConfig::default();
-    assert!(CourseTabs::from(&tabs).can_open);
+    assert!(can_open(&tabs));
     for _ in 1..LIMIT {
         add(&mut tabs);
     }
-    assert!(!CourseTabs::from(&tabs).can_open);
+    assert!(!can_open(&tabs));
     assert!(check_open(&tabs, Uuid::new_v4()).is_err());
     tabs.items.push(Tab {
         id: Uuid::new_v4(),

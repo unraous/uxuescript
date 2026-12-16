@@ -1,4 +1,3 @@
-use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::HashMap;
@@ -9,15 +8,15 @@ pub struct CourseMetadata {
 }
 
 #[derive(Default, Debug)]
-pub struct CourseMetaMap(Mutex<HashMap<String, CourseMetadata>>);
+pub struct CourseMetaMap(HashMap<String, CourseMetadata>);
 
 impl CourseMetaMap {
-    pub fn insert(&self, course_id: String, metadata: CourseMetadata) {
-        self.0.lock().insert(course_id, metadata);
+    pub fn insert(&mut self, course_id: String, metadata: CourseMetadata) {
+        self.0.insert(course_id, metadata);
     }
 
     pub fn get(&self, course_id: &str) -> Option<CourseMetadata> {
-        self.0.lock().get(course_id).cloned()
+        self.0.get(course_id).cloned()
     }
 }
 

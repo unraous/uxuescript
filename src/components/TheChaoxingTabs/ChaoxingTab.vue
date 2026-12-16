@@ -8,6 +8,7 @@ import { nextTick, ref, watch } from "vue";
 import TabAction from "./TabAction.vue";
 
 const props = defineProps<{
+  tabId: string;
   active: boolean;
   closable: boolean;
 }>();
@@ -55,29 +56,41 @@ function leaveActions(element: Element, done: () => void) {
 }
 
 async function startRename() {
+  console.debug(`[tabs] [${props.tabId}] 开始重命名`);
   draft.value = name.value;
   await nextTick();
   editor.value!.focus();
   editor.value!.select();
 }
 
-function saveRename() {
-  const value = draft.value?.trim();
-  if (value) name.value = value;
+function finishRename(
+  reason: "失焦" | "切换标签" | "Enter" | "保存" | "Esc" | "取消",
+) {
+  if (draft.value === null) return;
+  const value = draft.value.trim();
   draft.value = null;
+  const prefix = `[tabs] [${props.tabId}] 重命名（${reason}）`;
+  if (reason === "Esc" || reason === "取消") {
+    console.debug(prefix, "已取消");
+  } else if (!value || value === name.value) {
+    console.debug(prefix, value ? "名称未变" : "忽略空名称");
+  } else {
+    console.debug(prefix, "提交修改");
+    name.value = value;
+  }
 }
 
 function leaveEditor(event: FocusEvent) {
   const tab = event.currentTarget as HTMLElement;
   if (event.relatedTarget instanceof Node && tab.contains(event.relatedTarget))
     return;
-  saveRename();
+  finishRename("失焦");
 }
 
 watch(
   () => props.active,
   (active) => {
-    if (!active) saveRename();
+    if (!active) finishRename("切换标签");
   },
 );
 </script>
@@ -87,7 +100,7 @@ watch(
     class="tab-container"
     :class="{ active }"
     @focusout="leaveEditor"
-    @keydown.esc="!$event.isComposing && (draft = null)"
+    @keydown.esc="!$event.isComposing && finishRename('Esc')"
   >
     <input
       v-if="draft !== null"
@@ -95,7 +108,7 @@ watch(
       v-model="draft"
       class="name"
       aria-label="标签页名称"
-      @keydown.enter="!$event.isComposing && saveRename()"
+      @keydown.enter="!$event.isComposing && finishRename('Enter')"
     />
     <button
       v-else
@@ -123,13 +136,13 @@ watch(
             aria-label="保存"
             :disabled="!draft.trim()"
             @pointerdown.prevent
-            @click="saveRename"
+            @click="finishRename('保存')"
           />
           <TabAction
             :icon="CancelIcon"
             aria-label="取消"
             @pointerdown.prevent
-            @click="draft = null"
+            @click="finishRename('取消')"
           />
         </template>
         <template v-else>

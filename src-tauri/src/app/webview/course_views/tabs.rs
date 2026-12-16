@@ -1,3 +1,4 @@
+use super::{CourseViews, navigation::NavigationState};
 use crate::config::tabs::{Tab, TabsConfig};
 use anyhow::{Context, Result, ensure};
 use uuid::Uuid;
@@ -10,15 +11,18 @@ pub struct CourseTabs {
     pub items: Vec<Tab>,
     pub active: Uuid,
     pub can_open: bool,
+    pub navigation: NavigationState,
 }
 
 fn can_open(tabs: &TabsConfig) -> bool {
     tabs.items.len() < LIMIT
 }
 
-impl From<&TabsConfig> for CourseTabs {
-    fn from(tabs: &TabsConfig) -> Self {
-        Self {
+impl CourseViews {
+    pub(super) fn snapshot(&self, tabs: &TabsConfig) -> CourseTabs {
+        let runtime = self.runtime(tabs.active).expect("激活标签页缺少运行状态");
+        CourseTabs {
+            navigation: runtime.history.snapshot(),
             items: tabs.items.clone(),
             active: tabs.active,
             can_open: can_open(tabs),

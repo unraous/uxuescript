@@ -27,9 +27,7 @@ pub fn run() {
 
     use app::webview::{course_views::CourseViews, layer::Layers};
     use app::window;
-    use commands::chaoxing::CourseMetaMap;
     use commands::mask::Confirmations;
-    use commands::task::TaskSession;
     use commands::updater::DownloadState;
 
     #[cfg(target_os = "macos")]
@@ -56,8 +54,6 @@ pub fn run() {
         .on_window_event(window::listener)
         .manage(CourseViews::default())
         .manage(Layers::default())
-        .manage(CourseMetaMap::default())
-        .manage(TaskSession::default())
         .manage(Confirmations::default())
         .manage(DownloadState::default())
         .invoke_handler(uxs_commands::register!())

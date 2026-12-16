@@ -1,7 +1,6 @@
 use super::url::{Type, classify};
 
 use crate::app::webview::course_views::CourseViews;
-use crate::commands::chaoxing::CourseStatus;
 
 use tauri::{Emitter, Manager};
 
@@ -32,25 +31,20 @@ pub fn obtain(t: Type) -> Option<&'static str> {
 pub fn load_on(webview: tauri::Webview, payload: tauri::webview::PageLoadPayload, id: uuid::Uuid) {
     let views = webview.state::<CourseViews>();
     if let tauri::webview::PageLoadEvent::Started = payload.event() {
-        if !views.is_active(id) {
-            return;
-        }
-        if let Err(error) = webview.emit_to("chaoxing-mask", "confirmation-dismissed", ()) {
-            log::error!("关闭旧页面确认框失败: {error}");
-        }
+        views.cancel_prompt(id);
         return;
     }
     if let tauri::webview::PageLoadEvent::Finished = payload.event() {
-        views.record(id, payload.url().clone());
+        let Some(navigation) = views.record(id, payload.url().clone()) else {
+            return;
+        };
         let url_type = classify(payload.url());
         log::debug!("URL \"{}\" 加载完成, 类别: {:?}", payload.url(), url_type);
         if views.is_active(id) {
-            webview
-                .emit_to("main", "url-update", payload.url().as_str())
-                .ok();
-            webview
-                .emit_to("main", "status-update", CourseStatus::Cancel(()))
-                .ok();
+            if let Err(error) = webview.emit_to("main", "navigation-update", (id, navigation)) {
+                log::error!("[tabs] [{id}] 导航状态推送失败: {error}");
+            }
+            webview.emit_to("main", "status-update", ()).ok();
         }
 
         if let Some(script) = obtain(url_type) {

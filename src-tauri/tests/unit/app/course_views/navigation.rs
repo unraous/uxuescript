@@ -1,5 +1,5 @@
 use super::*;
-use crate::config::tabs::Tab;
+use crate::config::tabs::{Tab, TabsConfig};
 
 fn url(value: &str) -> Url {
     value.parse().expect("test URL should be valid")
@@ -78,14 +78,30 @@ fn history_follows_the_source_view_and_is_removed_on_close() {
     let course: Url = "https://example.com/course".parse().unwrap();
     let task: Url = "https://example.com/task".parse().unwrap();
     views.record(first, home.clone());
-    views.record(second, task.clone());
+    let pushed = views.record(second, task.clone()).unwrap();
+    assert_eq!(pushed.url, Some(task.to_string()));
+    assert!(!pushed.can_go_back && !pushed.can_go_forward);
     views.record(first, course.clone());
-    assert_eq!(views.stack_for(&tabs).current(), Some(task.clone()));
-    assert_eq!(views.stack_for(&tabs).back(), None);
+    assert_eq!(
+        views.runtime(second).unwrap().history.current(),
+        Some(task.clone())
+    );
+    assert_eq!(views.runtime(tabs.active).unwrap().history.back(), None);
+    assert_eq!(views.snapshot(&tabs).navigation.url, pushed.url);
     tabs.active = first;
-    assert_eq!(views.stack_for(&tabs).back(), Some(home));
+    let selected = views.snapshot(&tabs).navigation;
+    assert_eq!(selected.url, Some(course.to_string()));
+    assert!(selected.can_go_back && !selected.can_go_forward);
+    assert_eq!(
+        views.runtime(tabs.active).unwrap().history.back(),
+        Some(home)
+    );
     views.remove(&mut tabs, 1, first);
-    views.record(second, task);
-    assert!(!views.histories.lock().contains_key(&second));
-    assert_eq!(views.stack_for(&tabs).forward(), Some(course));
+    assert!(views.record(second, task).is_none());
+    assert!(views.snapshot(&tabs).navigation.can_go_forward);
+    assert!(!views.runtimes.lock().contains_key(&second));
+    assert_eq!(
+        views.runtime(first).unwrap().history.forward(),
+        Some(course)
+    );
 }

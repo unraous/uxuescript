@@ -1,5 +1,5 @@
 use super::CommandsResult;
-use crate::app::webview::course_views::{CourseViews, is_course};
+use crate::app::webview::course_views::{CourseViews, course_id};
 
 use anyhow::anyhow;
 use serde::Serialize;
@@ -24,23 +24,12 @@ struct Confirmation {
     options: Option<ConfirmOptions>,
 }
 
-/// 显示调用方对应的确认遮罩，并在退出动画及隐藏完成后返回选择。
-#[uxs_commands::command(webview = "chaoxing")]
-pub async fn confirm(
-    webview: Webview,
-    window: Window,
-    state: State<'_, Confirmations>,
-    message: String,
-    options: Option<ConfirmOptions>,
-) -> CommandsResult<bool> {
-    let (mask_label, active) = match webview.label() {
-        "main" => ("mask", &state.0),
-        label if is_course(label) => ("chaoxing-mask", &state.1),
-        _ => return Err(anyhow!("此 Webview 不能发起确认弹窗").into()),
-    };
-    let Ok(_active) = active.try_lock() else {
-        return Ok(false);
-    };
+async fn show_confirmation(
+    window: &Window,
+    mask_label: &str,
+    prompt: &Confirmation,
+    page: Option<&mut tokio::sync::watch::Receiver<()>>,
+) -> CommandsResult<Option<bool>> {
     let mask = window
         .get_webview(mask_label)
         .ok_or_else(|| anyhow!("未找到遮罩 Webview: {mask_label}"))?;
@@ -49,23 +38,81 @@ pub async fn confirm(
         let _ = sender.send(serde_json::from_str::<bool>(event.payload()));
     });
 
-    if let Err(error) = mask.show().and_then(|_| {
-        mask.emit_to(
-            mask_label,
-            "confirmation-pop-up",
-            Confirmation { message, options },
-        )
-    }) {
+    if let Err(error) = mask
+        .show()
+        .and_then(|_| mask.emit_to(mask_label, "confirmation-pop-up", prompt))
+    {
         mask.unlisten(listener);
         return Err(error.into());
     }
 
-    let choice = receiver
-        .await
+    let mut receiver = receiver;
+    let changed = async {
+        match page {
+            Some(page) => {
+                let _ = page.changed().await;
+            }
+            None => std::future::pending().await,
+        }
+    };
+    let (dismissed, result) = tokio::select! {
+        result = &mut receiver => (false, result),
+        _ = changed => {
+            // Wait for the old mask to finish before another tab can reuse it.
+            mask.emit_to(mask_label, "confirmation-dismissed", ())?;
+            (true, receiver.await)
+        }
+    };
+    mask.hide()?;
+    let choice = result
         .map_err(|_| anyhow!("确认弹窗未能返回结果"))?
         .map_err(anyhow::Error::from)?;
-    mask.hide()?;
-    Ok(choice)
+    Ok((!dismissed).then_some(choice))
+}
+
+/// 课程确认只在来源标签显示。切走时收起，切回时恢复，换页或关闭后结束。
+#[uxs_commands::command(webview = "chaoxing")]
+pub async fn confirm(
+    webview: Webview,
+    window: Window,
+    state: State<'_, Confirmations>,
+    views: State<'_, CourseViews>,
+    message: String,
+    options: Option<ConfirmOptions>,
+) -> CommandsResult<bool> {
+    let prompt = Confirmation { message, options };
+    if webview.label() == "main" {
+        let Ok(_active) = state.0.try_lock() else {
+            return Ok(false);
+        };
+        return Ok(show_confirmation(&window, "mask", &prompt, None)
+            .await?
+            .unwrap_or(false));
+    }
+    let id = course_id(webview.label()).ok_or_else(|| anyhow!("此 Webview 不能发起确认弹窗"))?;
+    let Some(mut page) = views.register_prompt(id)? else {
+        return Ok(false);
+    };
+    loop {
+        while !views.is_active(id) {
+            if page.changed().await.is_err() {
+                return Ok(false);
+            }
+        }
+        let _active = state.1.lock().await;
+        page.borrow_and_update();
+        if page.has_changed().is_err() {
+            return Ok(false);
+        }
+        if !views.is_active(id) {
+            continue;
+        }
+        if let Some(choice) =
+            show_confirmation(&window, "chaoxing-mask", &prompt, Some(&mut page)).await?
+        {
+            return Ok(choice);
+        }
+    }
 }
 
 /// 显示初始化时隐藏的主界面和超星 Webview；此命令不检查页面加载状态。

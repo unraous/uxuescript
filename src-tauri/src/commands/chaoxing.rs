@@ -1,18 +1,16 @@
 mod metadata;
 mod status;
 
+use crate::app::webview::course_views::{CourseViews, course_id};
+use anyhow::Context;
 pub use metadata::{CourseMetaMap, CourseMetadata};
-pub use status::CourseStatus;
+pub use status::{CourseProgress, CourseStatus};
+use tauri::{State, Webview};
 
 use super::CommandsResult;
 
 use crate::config::CONFIG;
-use crate::core::quiz::{
-    Entry, Folio, Question,
-    llm::{self, AnswerItem},
-    solve,
-};
-
+use crate::core::quiz::{self, Folio, llm::AnswerItem};
 use tauri::Emitter;
 
 #[uxs_commands::command]
@@ -23,35 +21,9 @@ pub async fn load_course_cover(url: String) -> CommandsResult<String> {
 /// 用固定简答题检查当前 API 和模型，成功返回 ok，失败返回具体错误字符串。
 #[uxs_commands::command]
 pub async fn healthy() -> CommandsResult<String> {
-    let active_id = CONFIG.llm.active_provider.lock().clone();
-    let provider = CONFIG
-        .llm
-        .providers
-        .lock()
-        .get(&active_id)
-        .cloned()
-        .ok_or_else(|| anyhow::anyhow!("大模型提供商 [{}] 不存在", active_id))?;
-    let general = *CONFIG.general.lock();
-    llm::solve(
-        &provider,
-        Folio {
-            entries: vec![Entry::Question(Question {
-                data: crate::core::quiz::QuestionData {
-                    id: "1".into(),
-                    kind: "简答题".into(),
-                    stem: "天空为什么是蓝色的？请用一句话回答。".into(),
-                    options: Vec::new(),
-                    blank_count: None,
-                },
-                images: Vec::new(),
-            })],
-            ..Default::default()
-        },
-        general,
-        false,
-    )
-    .await
-    .map_err(|error| anyhow::anyhow!("{error:#}"))?;
+    quiz::check_model()
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:#}"))?;
     Ok("ok".to_owned())
 }
 
@@ -64,7 +36,7 @@ pub async fn solve_questions(
     payload: Folio,
     allow_partial: bool,
 ) -> CommandsResult<Vec<AnswerItem>> {
-    match solve(payload, allow_partial).await {
+    match quiz::solve(payload, allow_partial).await {
         Ok(answers) => {
             log::info!("solve_questions 答题成功，获得答案数量: {}", answers.len());
             Ok(answers)
@@ -78,50 +50,50 @@ pub async fn solve_questions(
 
 #[uxs_commands::command(webview = "chaoxing")]
 pub fn insert_course_meta_map(
-    state: tauri::State<CourseMetaMap>,
+    webview: Webview,
+    views: State<CourseViews>,
     course_id: String,
     metadata: CourseMetadata,
-) {
-    log::debug!("接收到课程元数据: {:?}", metadata);
-    state.insert(course_id, metadata);
+) -> CommandsResult<()> {
+    views
+        .webview_runtime(&webview)?
+        .metadata
+        .insert(course_id, metadata);
+    Ok(())
 }
 
 #[uxs_commands::command(webview = "chaoxing")]
 pub fn query_course_meta(
-    state: tauri::State<CourseMetaMap>,
+    webview: Webview,
+    views: State<CourseViews>,
     course_id: String,
-) -> Option<CourseMetadata> {
-    let metadata = state.get(&course_id);
-    if let Some(ref meta) = metadata {
-        log::debug!("成功查询到课程元数据: {:?}，ID: {}", meta, course_id);
-    } else {
-        // 直接打开作业或考试时，课程列表可能尚未提供元数据。
-        log::debug!("未查询到课程元数据，课程 ID: {}", course_id);
-    }
-    metadata
+) -> CommandsResult<Option<CourseMetadata>> {
+    Ok(views.webview_runtime(&webview)?.metadata.get(&course_id))
 }
 
 #[uxs_commands::command(webview = "chaoxing")]
-pub fn course_automation(session: tauri::State<super::task::TaskSession>) -> bool {
-    session.resume_course()
+pub fn course_automation(webview: Webview, views: State<CourseViews>) -> CommandsResult<bool> {
+    Ok(views.webview_runtime(&webview)?.task.resume_course())
+}
+
+#[uxs_commands::command]
+pub fn course_progress(views: State<CourseViews>) -> CommandsResult<CourseProgress> {
+    let tabs = CONFIG.tabs.lock();
+    Ok(views.runtime(tabs.active)?.progress.clone())
 }
 
 #[uxs_commands::command(webview = "chaoxing")]
-pub fn send_status(webview: tauri::Webview, status: CourseStatus) -> CommandsResult<()> {
-    use tauri::Manager;
-    match status {
-        CourseStatus::Start(()) => webview.state::<super::task::TaskSession>().start_course(),
-        CourseStatus::Cancel(()) | CourseStatus::Finish(()) => {
-            webview.state::<super::task::TaskSession>().clear();
-        }
-        _ => {}
+pub fn send_status(
+    webview: Webview,
+    views: State<CourseViews>,
+    status: CourseStatus,
+) -> CommandsResult<()> {
+    let id = course_id(webview.label()).context("请求来源不是课程标签")?;
+    log::debug!("接收到来自 [{id}] 的章节完成状态: {status:?}");
+    views.runtime(id)?.apply_status(status);
+    if views.is_active(id) {
+        webview.emit_to("main", "status-update", ())?;
     }
-    log::debug!(
-        "接收到来自 [{}] 的章节完成状态: {:?}",
-        webview.label(),
-        status
-    );
-    webview.emit_to("main", "status-update", status).ok();
     Ok(())
 }
 

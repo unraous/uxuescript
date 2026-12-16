@@ -8,12 +8,13 @@ export const commands = {
 	/**  用固定简答题检查当前 API 和模型，成功返回 ok，失败返回具体错误字符串。 */
 	healthy: () => __TAURI_INVOKE<string>("healthy"),
 	solveQuestions: (payload: Folio_Deserialize, allowPartial: boolean) => __TAURI_INVOKE<AnswerItem[]>("solve_questions", { payload, allowPartial }),
-	insertCourseMetaMap: (courseId: string, metadata: CourseMetadata) => __TAURI_INVOKE<void>("insert_course_meta_map", { courseId, metadata }),
+	insertCourseMetaMap: (courseId: string, metadata: CourseMetadata) => __TAURI_INVOKE<null>("insert_course_meta_map", { courseId, metadata }),
 	queryCourseMeta: (courseId: string) => __TAURI_INVOKE<{
 	title: string,
 	cover: string,
 } | null>("query_course_meta", { courseId }),
 	courseAutomation: () => __TAURI_INVOKE<boolean>("course_automation"),
+	courseProgress: () => __TAURI_INVOKE<CourseProgress>("course_progress"),
 	sendStatus: (status: CourseStatus) => __TAURI_INVOKE<null>("send_status", { status }),
 	platform: () => __TAURI_INVOKE<string>("platform"),
 	/**  从本地 Ollama 服务拉取可用模型列表更新至内存配置。 */
@@ -43,7 +44,7 @@ export const commands = {
 	/**  将内存中的全局配置持久化保存至本地文件。 */
 	saveConfig: () => __TAURI_INVOKE<null>("save_config"),
 	paths: () => __TAURI_INVOKE<PathsConfig>("paths"),
-	/**  显示调用方对应的确认遮罩，并在退出动画及隐藏完成后返回选择。 */
+	/**  课程确认只在来源标签显示。切走时收起，切回时恢复，换页或关闭后结束。 */
 	confirm: (message: string, options: {
 	title: string | null,
 	readSeconds: number | null,
@@ -64,7 +65,7 @@ export const commands = {
 	/**  识别刚返回的任务，避免平台尚未更新完成标记时再次打开。 */
 	takeCompletedTask: (url: string) => __TAURI_INVOKE<boolean>("take_completed_task", { url }),
 	/**  保存任务下一页面需要的状态。 */
-	saveExamState: (key: string, value: ExamRun_Deserialize) => __TAURI_INVOKE<void>("save_exam_state", { key, value }),
+	saveExamState: (key: string, value: ExamRun_Deserialize) => __TAURI_INVOKE<null>("save_exam_state", { key, value }),
 	/**  读取本次任务的状态，供页面刷新后恢复。 */
 	readExamState: (key: string) => __TAURI_INVOKE<{
 	phase: ExamPhase,
@@ -75,7 +76,7 @@ export const commands = {
 	answers: AnswerItem[],
 } | null>("read_exam_state", { key }),
 	/**  清除指定任务的状态。 */
-	clearExamState: (key: string) => __TAURI_INVOKE<void>("clear_exam_state", { key }),
+	clearExamState: (key: string) => __TAURI_INVOKE<null>("clear_exam_state", { key }),
 	/**  MSI 安装器写入注册表标记，便携程序不写入。 */
 	isMsiInstall: () => __TAURI_INVOKE<boolean | null>("is_msi_install"),
 	/**  检查更新并将 updater 资源 ID 显式交给前端后续下载或释放。 */
@@ -92,12 +93,9 @@ export const commands = {
 	/**  取消仍处于下载阶段的更新任务；进入安装阶段后返回 false。 */
 	cancelUpdateDownload: () => __TAURI_INVOKE<boolean>("cancel_update_download"),
 	setZoom: (scale: number | null) => __TAURI_INVOKE<null>("set_zoom", { scale }),
-	canGoBack: () => __TAURI_INVOKE<boolean>("can_go_back"),
-	canGoForward: () => __TAURI_INVOKE<boolean>("can_go_forward"),
 	goHome: () => __TAURI_INVOKE<null>("go_home"),
 	goBack: () => __TAURI_INVOKE<null>("go_back"),
 	goForward: () => __TAURI_INVOKE<null>("go_forward"),
-	currentUrl: () => __TAURI_INVOKE<string | null>("current_url"),
 	reload: () => __TAURI_INVOKE<null>("reload"),
 	/**  发起窗口关闭请求；保存配置与退场动画由窗口事件监听器处理。 */
 	close: () => __TAURI_INVOKE<void>("close"),
@@ -137,12 +135,23 @@ export type CourseMetadata = {
 	cover: string,
 };
 
+export type CoursePhase = "loading" | "executing" | "finished";
+
+export type CourseProgress = {
+	state: CoursePhase,
+	metadata: CourseMetadata,
+	chapter: ChapterProgressPayload,
+	tab: TabProgressPayload,
+	task: TaskProgressPayload,
+};
+
 export type CourseStatus = { kind: "waiting"; payload: null } | { kind: "start"; payload: null } | { kind: "chapter"; payload: ChapterProgressPayload } | { kind: "tab"; payload: TabProgressPayload } | { kind: "task"; payload: TaskProgressPayload } | { kind: "cancel"; payload: null } | { kind: "finish"; payload: null };
 
 export type CourseTabs = {
 	items: Tab[],
 	active: string,
 	canOpen: boolean,
+	navigation: NavigationState,
 };
 
 /**  条目：篇负责组织关系，题负责表达需要作答的内容。 */
@@ -235,6 +244,12 @@ export type LLMProvider = {
 };
 
 export type LabelLanguage = "en" | "zh";
+
+export type NavigationState = {
+	url: string | null,
+	canGoBack: boolean,
+	canGoForward: boolean,
+};
 
 export type OptionsConfig = {
 	muteWebview?: boolean,

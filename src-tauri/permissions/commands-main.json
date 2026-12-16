@@ -4,8 +4,6 @@
     {
       "commands": {
         "allow": [
-          "can_go_back",
-          "can_go_forward",
           "cancel_update_download",
           "check_update",
           "clear_exam_state",
@@ -13,10 +11,10 @@
           "close_tab",
           "confirm",
           "course_automation",
+          "course_progress",
           "course_tabs",
           "current_provider",
           "current_theme",
-          "current_url",
           "download_update",
           "fetch_ollama_models",
           "general",

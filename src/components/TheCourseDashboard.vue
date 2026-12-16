@@ -1,44 +1,24 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, computed } from "vue";
+import { onMounted, onUnmounted, shallowRef, watch, computed } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import {
-  type CourseStatus,
-  type CourseMetadata,
-  type ChapterProgressPayload,
-  type TabProgressPayload,
-  type TaskProgressPayload,
-  commands,
-} from "@/services/cmds";
+import { commands, type CourseProgress } from "@/services/cmds";
 import TheCourseCover from "./TheCourseDashboard/TheCourseCover.vue";
 import TheCourseProgressBar from "./shared/TheCourseProgressBar.vue";
 import VRollTransition from "@/components/base/VRollTransition.vue";
 import { showError } from "@/services/errors";
 import { label, translated } from "@/labels";
 
-interface CourseInfo {
-  state: "loading" | "executing" | "finished";
-  metadata: CourseMetadata;
-  chapter: ChapterProgressPayload;
-  tab: TabProgressPayload;
-  task: TaskProgressPayload;
-}
-
-const initialCourseInfo = (): CourseInfo => ({
-  state: "loading",
-  metadata: { title: "", cover: "" },
-  chapter: { title: "", index: 0, completed: 0, total: 0 },
-  tab: { index: 0, total: 0 },
-  task: { index: 0, category: "" },
-});
-
-const courseInfo = ref<CourseInfo>(initialCourseInfo());
+const props = defineProps<{ activeTab?: string }>();
+const courseInfo = shallowRef<CourseProgress>();
 
 const chapterProgress = computed(() => {
+  if (!courseInfo.value) return 0;
   const { completed, total } = courseInfo.value.chapter;
   return total > 0 ? Math.round((completed / total) * 100) : 0;
 });
 
 const taskInfoText = computed(() => {
+  if (!courseInfo.value) return label("taskPending");
   switch (courseInfo.value.state) {
     case "loading":
       return label("taskPending");
@@ -58,70 +38,47 @@ const taskInfoText = computed(() => {
   }
 });
 
-const queryCourseMeta = async (): Promise<CourseMetadata> => {
-  const url = await commands.currentUrl();
-  const courseId = url ? new URL(url).searchParams.get("courseId") : null;
-  const meta = courseId ? await commands.queryCourseMeta(courseId) : null;
-  return meta ?? { title: "", cover: "" };
-};
-
-const handleStatusChange = async (status: CourseStatus) => {
-  switch (status.kind) {
-    case "start":
-      courseInfo.value.state = "executing";
-      courseInfo.value.metadata = await queryCourseMeta();
-      break;
-    case "chapter":
-      courseInfo.value.chapter = status.payload;
-      break;
-    case "tab":
-      courseInfo.value.tab = status.payload;
-      break;
-    case "task":
-      courseInfo.value.task = status.payload;
-      break;
-    case "cancel":
-      courseInfo.value = initialCourseInfo();
-      break;
-    case "finish":
-      console.log("课程已完成");
-      courseInfo.value.state = "finished";
-      break;
-    default:
-      console.error("不支持的课程状态：", status.kind);
-      break;
+let request = 0;
+async function refreshProgress() {
+  const current = ++request;
+  try {
+    const progress = await commands.courseProgress();
+    if (current === request) courseInfo.value = progress;
+  } catch (error) {
+    if (current === request) await showError("读取课程进度失败", error);
   }
-};
+}
 
-let unlistenStatus: UnlistenFn | null;
+watch(() => props.activeTab, () => {
+  courseInfo.value = undefined;
+  void refreshProgress();
+});
+
+let unlistenStatus: UnlistenFn | undefined;
 onMounted(async () => {
   try {
-    unlistenStatus = await listen<CourseStatus>("status-update", (event) => {
-      handleStatusChange(event.payload);
-    });
+    unlistenStatus = await listen("status-update", refreshProgress);
+    await refreshProgress();
   } catch (err) {
     await showError("注册 status-update 监听失败:", err);
   }
 });
 
 onUnmounted(() => {
-  if (unlistenStatus) {
-    unlistenStatus();
-    unlistenStatus = null;
-  }
+  unlistenStatus?.();
 });
 </script>
 
 <template>
   <div class="dashboard">
-    <div class="content">
+    <div :key="activeTab" class="content">
       <div class="cover-container">
-        <TheCourseCover :cover-src="courseInfo.metadata.cover" />
+        <TheCourseCover :cover-src="courseInfo?.metadata.cover ?? ''" />
       </div>
       <div class="info">
         <VRollTransition
           v-slot="{ value }"
-          :value="courseInfo.metadata.title || label('coursePending')"
+          :value="courseInfo?.metadata.title || label('coursePending')"
           class="text-displayer"
           style="font-size: 2rem"
         >
@@ -129,7 +86,7 @@ onUnmounted(() => {
         </VRollTransition>
         <VRollTransition
           v-slot="{ value }"
-          :value="courseInfo.chapter.title || label('chapterPending')"
+          :value="courseInfo?.chapter.title || label('chapterPending')"
           class="text-displayer"
           style="font-size: 1.5rem"
         >

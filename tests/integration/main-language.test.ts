@@ -5,7 +5,7 @@ import TheInfoPanel from "@/components/TheInfoPanel.vue";
 import TheCourseDashboard from "@/components/TheCourseDashboard.vue";
 import TheThemePanel from "@/components/TheConfigPanel/TheThemePanel.vue";
 import { label, loadLabelLanguage, setLabelLanguage } from "@/labels";
-import type { CourseStatus, ThemeName } from "@/services/cmds";
+import type { CourseProgress, ThemeName } from "@/services/cmds";
 import { initializeTheme } from "@/theme";
 
 const mocks = vi.hoisted(() => ({
@@ -14,8 +14,7 @@ const mocks = vi.hoisted(() => ({
   setTheme: vi.fn<typeof commands.setTheme>(),
   currentTheme: vi.fn<typeof commands.currentTheme>(),
   error: vi.fn(),
-  currentUrl: vi.fn<typeof commands.currentUrl>(),
-  queryCourseMeta: vi.fn<typeof commands.queryCourseMeta>(),
+  courseProgress: vi.fn<typeof commands.courseProgress>(),
   general: vi.fn<typeof commands.general>(),
   setGeneral: vi.fn<typeof commands.setGeneral>(),
 }));
@@ -27,7 +26,7 @@ vi.mock("@/services/cmds", () => ({ commands: mocks }));
 vi.mock("@/services/errors", () => ({ showError: mocks.error }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
-let statusHandler: (event: { payload: CourseStatus }) => void;
+let statusHandler: () => void;
 
 beforeEach(async () => {
   mocks.general.mockResolvedValue({ labelLanguage: "en" });
@@ -45,8 +44,13 @@ beforeEach(async () => {
   mocks.setTheme.mockImplementation(async (name) => {
     theme = name;
   });
-  mocks.currentUrl.mockResolvedValue("https://example.com/?courseId=123");
-  mocks.queryCourseMeta.mockResolvedValue({ title: "原始课程名", cover: "" });
+  mocks.courseProgress.mockResolvedValue({
+    state: "loading",
+    metadata: { title: "", cover: "" },
+    chapter: { title: "", index: 0, completed: 0, total: 0 },
+    tab: { index: 0, total: 0 },
+    task: { index: 0, category: "" },
+  });
 });
 
 afterEach(() => vi.useRealTimers());
@@ -54,7 +58,8 @@ afterEach(() => vi.useRealTimers());
 async function changeLanguage(language: "en" | "zh") {
   await setLabelLanguage(language);
   await flushPromises();
-  await vi.advanceTimersByTimeAsync(300);
+  // The roll animation exits and enters in two successive 240 ms phases.
+  await vi.advanceTimersByTimeAsync(500);
 }
 
 describe("main interface language", () => {
@@ -117,6 +122,27 @@ describe("main interface language", () => {
     wrapper.unmount();
   });
 
+  it("ignores progress from the previous tab after switching", async () => {
+    const initial = await mocks.courseProgress();
+    let finishOld!: (value: CourseProgress) => void;
+    mocks.courseProgress.mockReturnValueOnce(
+      new Promise((resolve) => { finishOld = resolve; }),
+    );
+    const wrapper = mount(TheCourseDashboard, { props: { activeTab: "a" } });
+    await flushPromises();
+    mocks.courseProgress.mockResolvedValueOnce({
+      ...initial, metadata: { title: "课程 B", cover: "" },
+    });
+    await wrapper.setProps({ activeTab: "b" });
+    await flushPromises();
+    finishOld({ ...initial, metadata: { title: "课程 A", cover: "" } });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(wrapper.text()).toContain("课程 B");
+    expect(wrapper.text()).not.toContain("课程 A");
+    wrapper.unmount();
+  });
+
   it("translates course placeholders and status while preserving titles and ellipsis", async () => {
     const wrapper = mount(TheCourseDashboard);
     await flushPromises();
@@ -127,22 +153,25 @@ describe("main interface language", () => {
     expect(wrapper.get(".placeholder-text").text()).toBe("课程待加载···");
     expect(wrapper.text()).toContain("章节待加载");
     expect(wrapper.text()).toContain("任务点待加载");
-    statusHandler({ payload: { kind: "start", payload: null } });
+    const progress: CourseProgress = {
+      state: "executing",
+      metadata: { title: "原始课程名", cover: "" },
+      chapter: { title: "原始章节名", index: 0, completed: 0, total: 2 },
+      tab: { index: 0, total: 1 },
+      task: { index: 0, category: "Video" },
+    };
+    mocks.courseProgress.mockResolvedValue(progress);
+    statusHandler();
     await flushPromises();
-    statusHandler({
-      payload: {
-        kind: "chapter",
-        payload: { title: "原始章节名", index: 0, completed: 0, total: 2 },
-      },
-    });
-    statusHandler({
-      payload: { kind: "task", payload: { index: 0, category: "Video" } },
-    });
+    await vi.advanceTimersByTimeAsync(500);
     await changeLanguage("en");
     expect(wrapper.text()).toContain("原始课程名");
     expect(wrapper.text()).toContain("原始章节名");
     expect(wrapper.text()).toContain("Tab 1, task 1: Video");
-    statusHandler({ payload: { kind: "finish", payload: null } });
+    mocks.courseProgress.mockResolvedValue({ ...progress, state: "finished" });
+    statusHandler();
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(500);
     await changeLanguage("zh");
     expect(wrapper.text()).toContain(label("tasksFinished"));
     wrapper.unmount();

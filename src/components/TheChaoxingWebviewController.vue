@@ -5,14 +5,13 @@ import ZoomOutIcon from "@/assets/zoom_out.svg?component";
 import ArrowIcon from "@/assets/arrow_forward.svg?component";
 import RefreshIcon from "@/assets/refresh.svg?component";
 import HomeIcon from "@/assets/home.svg?component";
-import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { ref, computed, watch } from "vue";
 import VButton from "@/components/base/VButton.vue";
 import VRollTransition from "@/components/base/VRollTransition.vue";
-import { commands } from "@/services/cmds";
+import { commands, type NavigationState } from "@/services/cmds";
 import { showError } from "@/services/errors";
 
-const props = defineProps<{ activeTab?: string }>();
+const props = defineProps<{ activeTab?: string; navigation?: NavigationState }>();
 
 // Webview 缩放控制阶梯表
 const ZOOM_LEVELS = [
@@ -20,7 +19,7 @@ const ZOOM_LEVELS = [
   3.0, 4.0, 5.0,
 ];
 
-const zoomIndex = ref(7); // index to 100%
+const zoomIndex = ref(5); // 80%
 
 /** 当前响应式缩放百分比文本 (如 '100%') */
 const currentZoomText = computed(
@@ -39,89 +38,24 @@ watch([zoomIndex, () => props.activeTab], async ([newIndex]) => {
 const zoomIn = () => zoomIndex.value++;
 const zoomOut = () => zoomIndex.value--;
 
-const currentUrl = ref("");
-const canGoBack = ref(false);
-const canGoForward = ref(false);
 const isNavigating = ref(false);
-let unlistenUrlUpdate: UnlistenFn | null = null;
+watch(() => props.navigation, () => {
+  isNavigating.value = false;
+});
 
-const updateNavState = async () => {
+async function navigate(action: () => Promise<unknown>, message: string) {
+  if (isNavigating.value) return;
+  isNavigating.value = true;
+  const tab = props.activeTab;
   try {
-    const [back, forward, url] = await Promise.all([
-      commands.canGoBack(),
-      commands.canGoForward(),
-      commands.currentUrl(),
-    ]);
-    canGoBack.value = back;
-    canGoForward.value = forward;
-    currentUrl.value = url ?? "";
-  } catch (err) {
-    await showError("获取导航状态失败:", err);
-  } finally {
-    isNavigating.value = false;
-  }
-};
-
-watch(() => props.activeTab, updateNavState);
-
-/** 导航互斥包装：等待 URL 事件更新导航状态后解锁，命令失败时立即解锁。 */
-const withNavLock = (
-  action: () => Promise<unknown>,
-  condition: () => boolean = () => true,
-  errMsg = "导航失败:",
-) => {
-  return async () => {
-    if (isNavigating.value || !condition()) return;
-    isNavigating.value = true;
-    try {
-      await action();
-    } catch (err) {
-      await showError(errMsg, err);
+    await action();
+  } catch (error) {
+    if (tab === props.activeTab) {
       isNavigating.value = false;
+      await showError(message, error);
     }
-  };
-};
-
-const handleGoBack = withNavLock(
-  () => commands.goBack(),
-  () => canGoBack.value,
-  "后退失败:",
-);
-const handleGoForward = withNavLock(
-  () => commands.goForward(),
-  () => canGoForward.value,
-  "前进失败:",
-);
-const handleReload = withNavLock(
-  () => commands.reload(),
-  () => true,
-  "刷新失败:",
-);
-const handleGoHome = withNavLock(
-  () => commands.goHome(),
-  () => true,
-  "跳转首页失败:",
-);
-
-onMounted(async () => {
-  updateNavState();
-  try {
-    unlistenUrlUpdate = await listen("url-update", async (event) => {
-      currentUrl.value = event.payload as string;
-      await updateNavState();
-    });
-    zoomIndex.value = 5; //感觉默认改到80%好一点
-  } catch (err) {
-    await showError("注册 URL 监听失败:", err);
   }
-});
-
-onUnmounted(() => {
-  if (unlistenUrlUpdate) {
-    unlistenUrlUpdate();
-    unlistenUrlUpdate = null;
-  }
-});
+}
 </script>
 
 <template>
@@ -129,22 +63,22 @@ onUnmounted(() => {
     <div class="navigation">
       <VButton
         :icon="ArrowIcon"
-        :disabled="!canGoBack || isNavigating"
+        :disabled="!navigation?.canGoBack || isNavigating"
         color="var(--theme-surface-accent)"
         shape="circle"
         size="20%"
         variant="translucent"
         class="back-btn"
-        @click="handleGoBack"
+        @click="navigate(commands.goBack, '后退失败:')"
       />
       <VButton
         :icon="ArrowIcon"
-        :disabled="!canGoForward || isNavigating"
+        :disabled="!navigation?.canGoForward || isNavigating"
         color="var(--theme-surface-accent)"
         shape="circle"
         size="20%"
         variant="translucent"
-        @click="handleGoForward"
+        @click="navigate(commands.goForward, '前进失败:')"
       />
       <VButton
         :icon="RefreshIcon"
@@ -153,7 +87,7 @@ onUnmounted(() => {
         shape="circle"
         size="20%"
         variant="translucent"
-        @click="handleReload"
+        @click="navigate(commands.reload, '刷新失败:')"
       />
       <VButton
         :icon="HomeIcon"
@@ -162,13 +96,14 @@ onUnmounted(() => {
         shape="circle"
         size="20%"
         variant="translucent"
-        @click="handleGoHome"
+        @click="navigate(commands.goHome, '跳转首页失败:')"
       />
     </div>
     <div class="capsule-slot">
       <VRollTransition
         v-slot="{ value }"
-        :value="currentUrl"
+        :key="activeTab"
+        :value="navigation?.url ?? ''"
         class="url-display"
       >
         <p class="url-text">{{ value }}</p>

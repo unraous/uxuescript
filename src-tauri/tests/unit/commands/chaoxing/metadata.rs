@@ -9,7 +9,7 @@ fn metadata(title: &str, cover: &str) -> CourseMetadata {
 
 #[test]
 fn stores_and_overwrites_metadata_without_affecting_other_courses() {
-    let map = CourseMetaMap::default();
+    let mut map = CourseMetaMap::default();
     assert!(map.get("missing-course").is_none());
 
     map.insert("course-1".into(), metadata("First title", "first.png"));

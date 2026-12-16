@@ -2,21 +2,28 @@
 import TheChaoxingWebviewController from "@/components/TheChaoxingWebviewController.vue";
 import TheCourseDashboard from "@/components/TheCourseDashboard.vue";
 import TheChaoxingTabs from "@/components/TheChaoxingTabs.vue";
-import { ref } from "vue";
+import type { NavigationState } from "@/services/cmds";
+import { ref, shallowRef } from "vue";
 
 const activeTab = ref<string>();
+const navigation = shallowRef<NavigationState>();
 </script>
 
 <template>
   <div class="right-container">
-    <TheCourseDashboard class="dashboard" />
+    <TheCourseDashboard
+      class="dashboard"
+      :active-tab="activeTab"
+    />
     <TheChaoxingTabs
       class="tabs"
       @active-change="activeTab = $event"
+      @navigation="navigation = $event"
     />
     <div class="chaoxing-webview">
       <TheChaoxingWebviewController
         class="controller"
+        :navigation="navigation"
         :active-tab="activeTab"
       />
     </div>

@@ -1,13 +1,27 @@
 <script setup lang="ts">
 import AddIcon from "@/assets/add.svg?component";
 import TabAction from "./TheChaoxingTabs/TabAction.vue";
-import { computed, onMounted, shallowRef, useTemplateRef } from "vue";
-import { commands, type CourseTabs } from "@/services/cmds";
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  shallowRef,
+  useTemplateRef,
+} from "vue";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import {
+  commands,
+  type CourseTabs,
+  type NavigationState,
+} from "@/services/cmds";
 import { showError } from "@/services/errors";
 import ChaoxingTab from "./TheChaoxingTabs/ChaoxingTab.vue";
 import { useTabCurtain } from "./TheChaoxingTabs/useTabCurtain";
 
-const emit = defineEmits<{ activeChange: [id: string] }>();
+const emit = defineEmits<{
+  activeChange: [id: string];
+  navigation: [state: NavigationState];
+}>();
 const state = shallowRef<CourseTabs>();
 const tabs = computed(() => state.value?.items ?? []);
 const leaveTab = useTabCurtain(
@@ -24,7 +38,10 @@ function update(action: () => Promise<CourseTabs>) {
       const next = await action();
       const previous = state.value?.active;
       state.value = next;
-      if (previous !== next.active) emit("activeChange", next.active);
+      if (previous !== next.active) {
+        emit("activeChange", next.active);
+        emit("navigation", next.navigation);
+      }
     } catch (error) {
       await showError("更新标签页失败", error);
     }
@@ -52,7 +69,24 @@ function closeTab(id: string) {
   update(() => commands.closeTab(id));
 }
 
-onMounted(() => update(commands.courseTabs));
+let unlisten: UnlistenFn | undefined;
+onMounted(async () => {
+  try {
+    unlisten = await listen<[string, NavigationState]>(
+      "navigation-update",
+      ({ payload: [id, navigation] }) => {
+        // A new page can finish loading before its tab command returns.
+        void pending.then(() => {
+          if (id === state.value?.active) emit("navigation", navigation);
+        });
+      },
+    );
+  } catch (error) {
+    void showError("注册导航监听失败", error);
+  }
+  update(commands.courseTabs);
+});
+onUnmounted(() => unlisten?.());
 </script>
 
 <template>
@@ -68,6 +102,7 @@ onMounted(() => update(commands.courseTabs));
         <ChaoxingTab
           v-for="tab in tabs"
           :key="tab.id"
+          :tab-id="tab.id"
           :name="tab.name"
           :closable="tabs.length > 1"
           :active="state?.active === tab.id"

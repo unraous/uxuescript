@@ -49,6 +49,9 @@ pub async fn close_tab(
 
 #[uxs_commands::command]
 pub fn rename_tab(views: State<CourseViews>, id: Uuid, name: String) -> CommandsResult<CourseTabs> {
-    views.rename(id, name)?;
+    views.rename(id, name).inspect_err(|error| {
+        log::error!("[tabs] [{id}] 重命名失败: {error}");
+    })?;
+    log::info!("[tabs] [{id}] 标签名称已更新到内存配置");
     Ok(views.tabs())
 }

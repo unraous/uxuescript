@@ -17,9 +17,9 @@ fn exam_state() -> ExamRun {
 
 #[test]
 fn task_resume_is_one_use_and_clear_discards_all_state() {
-    let session = TaskSession::default();
+    let mut session = TaskSession::default();
     {
-        let mut state = session.0.lock();
+        let state = &mut session;
         state.course_active = true;
         state.resume = true;
         state.return_trip = Some((
@@ -31,9 +31,9 @@ fn task_resume_is_one_use_and_clear_discards_all_state() {
     }
     assert!(session.resume_course());
     assert!(!session.resume_course());
-    session.0.lock().resume = true;
+    session.resume = true;
     session.clear();
-    let state = session.0.lock();
+    let state = &session;
     assert!(!state.resume);
     assert!(state.return_trip.is_none());
     assert!(state.completed_task.is_none());

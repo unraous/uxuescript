@@ -5,8 +5,21 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import TheChaoxingTabs from "@/components/TheChaoxingTabs.vue";
 
-import { commands, type CourseTabs } from "@/services/cmds";
+import {
+  commands,
+  type NavigationState,
+  type CourseTabs,
+} from "@/services/cmds";
 import { showError } from "@/services/errors";
+
+let notify: (event: { payload: [string, NavigationState] }) => void;
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (_name: string, handler: typeof notify) => {
+    notify = handler;
+    return vi.fn();
+  },
+}));
+const emptyNavigation = { url: null, canGoBack: false, canGoForward: false };
 
 vi.mock("@/services/cmds", () => ({
   commands: {
@@ -29,6 +42,7 @@ beforeEach(() => {
     })),
     active: "1",
     canOpen: true,
+    navigation: emptyNavigation,
   };
   let serial = 3;
   function snapshot() {
@@ -70,12 +84,39 @@ it("respects the backend limits and hides close on the last tab", async () => {
     items: [{ id: "saved", name: "课程" }],
     active: "saved",
     canOpen: false,
+    navigation: emptyNavigation,
   });
   const tabs = mount(TheChaoxingTabs);
   await flushPromises();
   expect(tabs.get<HTMLButtonElement>(".add").element.disabled).toBe(true);
   expect(tabs.find('[aria-label="关闭课程"]').exists()).toBe(false);
   expect(tabs.emitted("activeChange")).toEqual([["saved"]]);
+  tabs.unmount();
+});
+
+it("applies early page loads after selection and ignores late updates from the old tab", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
+  const loaded = {
+    url: "https://example.com/course",
+    canGoBack: true,
+    canGoForward: false,
+  };
+  const select = vi.mocked(commands.selectTab).getMockImplementation()!;
+  vi.mocked(commands.selectTab).mockImplementationOnce((id) => {
+    notify({ payload: [id, loaded] });
+    return select(id);
+  });
+  await tabs.get('[title="学习通首页"]').trigger("click");
+  await flushPromises();
+  notify({ payload: ["1", emptyNavigation] });
+  await flushPromises();
+  expect(tabs.emitted("navigation")).toEqual([
+    [emptyNavigation],
+    [emptyNavigation],
+    [loaded],
+  ]);
   tabs.unmount();
 });
 
@@ -90,6 +131,33 @@ it("keeps the current selection when switching fails", async () => {
   expect(tabs.get(".active .name").text()).toBe("高等数学");
   expect(tabs.emitted("activeChange")).toEqual([["1"]]);
   tabs.unmount();
+});
+
+it("saves once on focusout and discards cancelled edits without logging names", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+  const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
+  try {
+    await tabs.get('[aria-label="重命名高等数学"]').trigger("click");
+    await tabs.get("input").setValue("  私有课程  ");
+    await tabs.get("input").trigger("focusout");
+    await flushPromises();
+    expect(commands.renameTab).toHaveBeenCalledWith("1", "私有课程");
+    expect(debug).toHaveBeenCalledWith("[tabs] [1] 重命名（失焦）", "提交修改");
+    await tabs.get('[aria-label="重命名私有课程"]').trigger("click");
+    await tabs.get("input").setValue("取消的名称");
+    await tabs.get("input").trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(commands.renameTab).toHaveBeenCalledTimes(1);
+    expect(debug).toHaveBeenCalledWith("[tabs] [1] 重命名（Esc）", "已取消");
+    expect(debug.mock.calls.flat().join(" ")).not.toMatch(
+      /私有课程|取消的名称/,
+    );
+  } finally {
+    tabs.unmount();
+    debug.mockRestore();
+  }
 });
 
 it("keeps rename on the selected tab when switching, closing and adding tabs", async () => {

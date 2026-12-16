@@ -1,9 +1,17 @@
 use super::{CourseViews, view};
-use crate::config::{CONFIG, tabs::TabsConfig};
+use crate::config::CONFIG;
 use anyhow::{Context, Result};
-use parking_lot::{MappedMutexGuard, MutexGuard};
+
 use tauri::{Url, Window};
 use uuid::Uuid;
+
+#[derive(Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NavigationState {
+    pub url: Option<String>,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+}
 
 #[derive(Default)]
 pub(crate) struct UrlStack {
@@ -25,12 +33,20 @@ impl UrlStack {
         self.urls.push(url);
     }
 
-    pub(crate) fn can_back(&self) -> bool {
+    fn can_back(&self) -> bool {
         self.index > 0
     }
 
-    pub(crate) fn can_forward(&self) -> bool {
+    fn can_forward(&self) -> bool {
         self.index + 1 < self.urls.len()
+    }
+
+    pub(super) fn snapshot(&self) -> NavigationState {
+        NavigationState {
+            url: self.urls.get(self.index).map(ToString::to_string),
+            can_go_back: self.can_back(),
+            can_go_forward: self.can_forward(),
+        }
     }
 
     fn back(&mut self) -> Option<Url> {
@@ -51,32 +67,25 @@ impl UrlStack {
 }
 
 impl CourseViews {
-    pub fn record(&self, id: Uuid, url: Url) {
+    pub(crate) fn record(&self, id: Uuid, url: Url) -> Option<NavigationState> {
         // A page load can finish after the tab has closed.
-        if let Some(stack) = self.histories.lock().get_mut(&id) {
-            stack.push(url);
-        }
-    }
-
-    fn stack_for(&self, tabs: &TabsConfig) -> MappedMutexGuard<'_, UrlStack> {
-        MutexGuard::map(self.histories.lock(), |histories| {
-            histories
-                .get_mut(&tabs.active)
-                .expect("激活标签页缺少导航历史")
-        })
-    }
-
-    pub(crate) fn active_stack(&self) -> MappedMutexGuard<'_, UrlStack> {
-        self.stack_for(&CONFIG.tabs.lock())
+        let mut runtimes = self.runtimes.lock();
+        let runtime = runtimes.get_mut(&id)?;
+        runtime.history.push(url);
+        runtime.progress = Default::default();
+        Some(runtime.history.snapshot())
     }
 
     // Capture the target with its history, then release both locks before native navigation.
     pub fn back(&self, window: &Window) -> Result<()> {
         let (id, url) = {
             let tabs = CONFIG.tabs.lock();
+            let mut runtime = self.runtime(tabs.active)?;
+            runtime.task.clear();
             (
                 tabs.active,
-                self.stack_for(&tabs)
+                runtime
+                    .history
                     .back()
                     .context("无法后退：没有更早的历史页面")?,
             )
@@ -88,9 +97,12 @@ impl CourseViews {
     pub fn forward(&self, window: &Window) -> Result<()> {
         let (id, url) = {
             let tabs = CONFIG.tabs.lock();
+            let mut runtime = self.runtime(tabs.active)?;
+            runtime.task.clear();
             (
                 tabs.active,
-                self.stack_for(&tabs)
+                runtime
+                    .history
                     .forward()
                     .context("无法前进：没有更新的历史页面")?,
             )
