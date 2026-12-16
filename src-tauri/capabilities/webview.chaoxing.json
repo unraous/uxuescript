@@ -3,7 +3,7 @@
   "identifier": "webview.chaoxing",
   "description": "Limited capability for the Chaoxing webview",
   "webviews": [
-    "chaoxing"
+    "third-party-*"
   ],
   "remote": {
     "urls": [

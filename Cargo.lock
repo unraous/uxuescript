@@ -4924,6 +4924,7 @@ dependencies = [
  "tokio",
  "toml 1.1.6+spec-1.1.0",
  "ttf-parser",
+ "uuid",
  "uxs_commands",
  "windows",
  "winreg",

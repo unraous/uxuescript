@@ -1,21 +1,22 @@
-import { runInNewContext } from "node:vm";
+import { runFrame } from "./frame.js";
 import { describe, expect, it, vi } from "vitest";
-import script from "../../dist/scripts/embedded/course-redirect.js?raw";
 
 /** @param {string} address */
 function run(address) {
   const url = new URL(address);
   const replace = vi.fn();
-  const top = { location: { replace: vi.fn() } };
-  runInNewContext(script, {
+  const top = { location: { replace: vi.fn() }, postMessage: vi.fn() };
+  runFrame({
     window: {
       location: {
+        origin: url.origin,
         host: url.host,
         pathname: url.pathname,
         protocol: url.protocol,
         href: url.href,
         replace,
       },
+      addEventListener: vi.fn(),
       top,
     },
   });

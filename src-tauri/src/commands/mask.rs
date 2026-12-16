@@ -1,4 +1,5 @@
 use super::CommandsResult;
+use crate::app::webview::course_views::{CourseViews, is_course};
 
 use anyhow::anyhow;
 use serde::Serialize;
@@ -34,7 +35,7 @@ pub async fn confirm(
 ) -> CommandsResult<bool> {
     let (mask_label, active) = match webview.label() {
         "main" => ("mask", &state.0),
-        "chaoxing" => ("chaoxing-mask", &state.1),
+        label if is_course(label) => ("chaoxing-mask", &state.1),
         _ => return Err(anyhow!("此 Webview 不能发起确认弹窗").into()),
     };
     let Ok(_active) = active.try_lock() else {
@@ -74,7 +75,7 @@ pub fn show_content(window: Window) -> CommandsResult<()> {
         .get_webview("main")
         .ok_or_else(|| anyhow!("未找到主界面 Webview"))?
         .show()?;
-    super::course_webview(&window)?.show()?;
+    window.state::<CourseViews>().show(&window)?;
 
     Ok(())
 }

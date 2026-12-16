@@ -3,6 +3,8 @@ use parking_lot::Mutex;
 use std::{collections::HashMap, sync::Arc};
 use tauri::{Manager, Webview};
 
+pub const COURSE: i32 = 1;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Entry {
     label: String,
@@ -15,19 +17,32 @@ struct Entry {
 pub struct Layers(Mutex<HashMap<String, Arc<tokio::sync::Mutex<Vec<Entry>>>>>);
 
 impl Layers {
-    pub fn register(&self, window: &tauri::Window, labels: &[&str]) {
+    pub fn register(&self, window: &tauri::Window, labels: &[(&str, i32)]) {
         let entries = labels
             .iter()
             .rev()
-            .map(|label| Entry {
-                label: (*label).to_owned(),
-                layer: 0,
+            .map(|&(label, layer)| Entry {
+                label: label.to_owned(),
+                layer,
             })
             .collect();
         self.0.lock().insert(
             window.label().to_owned(),
             Arc::new(tokio::sync::Mutex::new(entries)),
         );
+    }
+
+    async fn order(
+        &self,
+        window: &tauri::Window,
+    ) -> Result<tokio::sync::OwnedMutexGuard<Vec<Entry>>> {
+        let order = self
+            .0
+            .lock()
+            .get(window.label())
+            .cloned()
+            .context("窗口的 WebView 层级尚未初始化")?;
+        Ok(order.lock_owned().await)
     }
 
     pub fn remove(&self, window: &tauri::Window) {
@@ -38,11 +53,10 @@ impl Layers {
 /// Controls a WebView's stacking position among its siblings.
 pub trait WebviewLayer {
     /// Larger values appear in front; a repeated value moves this view ahead of its peers.
-    /// Unset views start at zero in their creation order, newest in front.
+    /// A newly created child starts in front of its siblings.
     fn set_layer(&self, layer: i32) -> impl std::future::Future<Output = Result<()>> + Send;
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows", test))]
 async fn update_order<F, Fut>(
     order: &mut Vec<Entry>,
     label: &str,
@@ -155,18 +169,14 @@ async fn move_view(webview: &Webview, anchor: Option<&Webview>) -> Result<()> {
     receiver.await.context("WebView 层级操作未执行")?
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn set_layer(webview: &Webview, layer: i32) -> Result<()> {
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+async fn move_view(_: &Webview, _: Option<&Webview>) -> Result<()> {
+    anyhow::bail!("当前平台不支持调整 WebView 层级")
+}
+
+async fn place(order: &mut Vec<Entry>, webview: &Webview, layer: i32) -> Result<()> {
     let window = webview.window();
-    let layers = window.state::<Layers>();
-    let order = layers
-        .0
-        .lock()
-        .get(window.label())
-        .cloned()
-        .context("窗口的 WebView 层级尚未初始化")?;
-    let mut order = order.lock().await;
-    update_order(&mut order, webview.label(), layer, |anchor| async {
+    update_order(order, webview.label(), layer, |anchor| async {
         let anchor = anchor
             .map(|label| {
                 window
@@ -179,27 +189,89 @@ async fn set_layer(webview: &Webview, layer: i32) -> Result<()> {
     .await
 }
 
-impl WebviewLayer for Webview {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    async fn set_layer(&self, layer: i32) -> Result<()> {
-        // The spawned operation completes its native move and state update even if
-        // the caller stops awaiting the result.
-        let webview = self.clone();
-        tokio::spawn(async move { set_layer(&webview, layer).await })
-            .await
-            .context("WebView 层级任务异常结束")?
+impl Layers {
+    pub async fn add(&self, webview: &Webview, layer: i32) -> Result<()> {
+        let mut order = self.order(&webview.window()).await?;
+        order.insert(
+            0,
+            Entry {
+                label: webview.label().into(),
+                layer,
+            },
+        );
+        if let Err(error) = place(&mut order, webview, layer).await {
+            order.remove(0);
+            return Err(error);
+        }
+        Ok(())
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    async fn set_layer(&self, _layer: i32) -> Result<()> {
-        log::warn!("当前平台不支持调整 WebView [{}] 层级", self.label());
+    pub async fn close(&self, webview: &Webview, next: Option<String>) -> Result<()> {
+        let window = webview.window();
+        let mut order = self.order(&window).await?;
+        if let Some(label) = next.as_ref() {
+            let target = window
+                .get_webview(label)
+                .with_context(|| format!("未找到同级 WebView: {label}"))?;
+            place(&mut order, &target, COURSE).await?;
+        }
+        if let Err(error) = webview.close() {
+            if next.is_some() {
+                place(&mut order, webview, COURSE)
+                    .await
+                    .context("关闭失败后恢复原标签页层级失败")?;
+            }
+            return Err(error.into());
+        }
+        order.retain(|entry| entry.label != webview.label());
         Ok(())
+    }
+}
+
+impl WebviewLayer for Webview {
+    async fn set_layer(&self, layer: i32) -> Result<()> {
+        let webview = self.clone();
+        tokio::spawn(async move {
+            let window = webview.window();
+            let mut order = window.state::<Layers>().order(&window).await?;
+            place(&mut order, &webview, layer).await
+        })
+        .await
+        .context("WebView 层级任务异常结束")?
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn moving_courses_keeps_both_masks_above_them() {
+        let mut order = [
+            ("new", COURSE),
+            ("mask", 3),
+            ("chaoxing-mask", 2),
+            ("course", COURSE),
+            ("main", 0),
+        ]
+        .map(|(label, layer)| Entry {
+            label: label.into(),
+            layer,
+        })
+        .to_vec();
+        for label in ["new", "course", "new"] {
+            update_order(&mut order, label, COURSE, |anchor| async move {
+                assert_eq!(anchor.as_deref(), Some("chaoxing-mask"));
+                Ok(())
+            })
+            .await
+            .unwrap();
+            assert_eq!(order[0].label, "mask");
+            assert_eq!(order[1].label, "chaoxing-mask");
+            assert_eq!(order[2].label, label);
+            assert_eq!(order[4].label, "main");
+        }
+    }
 
     #[tokio::test]
     async fn layers_preserve_order_and_commit_only_after_move() {

@@ -24,6 +24,7 @@
     "publisher": "unraous",
     "licenseFile": "../LICENSE",
     "macOS": {
+      "minimumSystemVersion": "14.0",
       "signingIdentity": "-"
     },
     "windows": {

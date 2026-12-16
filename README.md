@@ -87,7 +87,7 @@ uXueScript 是基于 **Rust + Tauri 2 + Vue 3** 开发的学习通自动化辅�
 4. 在右侧内嵌 WebView 中登录学习通，进入目标课程小节、作业或受支持的考试答题页。
 5. 脚本加载后，在课程区域的客户端确认遮罩中点击 **Yes** 即可开始自动处理，点击 **No** 取消。作业与考试完成后，按提示检查、保存并自行提交。
 
-Windows 用户可选择 MSI 安装包或便携 EXE；macOS Apple Silicon 用户下载 DMG。
+Windows 用户可选择 MSI 安装包或便携 EXE；使用 Apple Silicon 且运行 macOS 14 或更高版本的用户下载 DMG。
 
 详细操作参见[桌面端使用指南](docs/usage/desktop.md)。
 

@@ -27,6 +27,7 @@ required-features = ["sync-bindings"]
 tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
+uuid = { version = "1", features = ["v4", "serde"] }
 tauri = { version = "2.11.5", features = [
     "unstable",
     "macos-private-api",

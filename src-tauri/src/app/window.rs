@@ -57,12 +57,12 @@ async fn close(window: Window) {
 }
 
 fn resize(webview: &Webview, size: LogicalSize<f64>) -> Result<()> {
-    let (pos, size) = match webview.label() {
-        "chaoxing" | "chaoxing-mask" => (
-            LogicalPosition::new(size.width * 0.51, size.height * 0.46),
-            LogicalSize::new(size.width * 0.48, size.height * 0.48),
-        ),
-        _ => (LogicalPosition::new(0.0, 0.0), size),
+    let (pos, size) = if webview.label() == "chaoxing-mask"
+        || webview::course_views::is_course(webview.label())
+    {
+        webview::course_bounds(size)
+    } else {
+        (LogicalPosition::new(0.0, 0.0), size)
     };
     webview.set_position(pos)?;
     webview.set_size(size)?;
@@ -116,8 +116,8 @@ fn select_monitor_from(monitors: &[tauri::Monitor]) -> &tauri::Monitor {
 }
 
 /**
- * Creates a hidden fullscreen window and four child WebViews in order:
- * main, chaoxing, chaoxing-mask, mask. Content is hidden initially;
+ * Creates a hidden fullscreen window and its child WebViews in order:
+ * main, courses, chaoxing-mask, mask. Content is hidden initially;
  * the startup mask controls when the window and content become visible.
  *
  * Doesn't use `anyhow::Result` because `tauri::Builder::setup` strictly expects
@@ -148,12 +148,21 @@ pub fn init(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error:
         .build()?;
 
     webview::init_on(&window, "main")?.hide()?;
-    webview::init_on(&window, "chaoxing")?.hide()?;
+    let courses = window
+        .state::<webview::course_views::CourseViews>()
+        .init(&window)?;
     webview::init_on(&window, "chaoxing-mask")?.hide()?;
     let mask = webview::init_on(&window, "mask")?;
+    let mut layers = vec![("main", 0)];
+    layers.extend(
+        courses
+            .iter()
+            .map(|course| (course.label(), webview::layer::COURSE)),
+    );
+    layers.extend([("chaoxing-mask", 2), ("mask", 3)]);
     window
         .state::<webview::layer::Layers>()
-        .register(&window, &["main", "chaoxing", "chaoxing-mask", "mask"]);
+        .register(&window, &layers);
     let startup_started = Arc::new(AtomicBool::new(false));
     let startup_window = window.clone();
     mask.listen("mask-ready", move |_| {

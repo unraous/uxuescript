@@ -1,7 +1,6 @@
-import { runInNewContext } from "node:vm";
+import { runFrame } from "./frame.js";
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import script from "../../dist/scripts/embedded/course-list-metadata.js?raw";
 const channel = "uxue-course-list-metadata";
 const mainOrigin = "https://i.chaoxing.com";
 const frameOrigin = "https://mooc2-ans.chaoxing.com";
@@ -33,7 +32,9 @@ function page(origin, top) {
       return top ?? pageWindow;
     },
     postMessage: vi.fn(),
-    addEventListener: (_, callback) => listeners.add(callback),
+    addEventListener: (type, callback) => {
+      if (type === "message") listeners.add(callback);
+    },
     removeEventListener: (_, callback) => listeners.delete(callback),
     __TAURI_INTERNALS__: { invoke },
   };
@@ -65,12 +66,10 @@ function page(origin, top) {
     invoke,
     observations,
     run: () =>
-      runInNewContext(script, {
+      runFrame({
         window: pageWindow,
         document: doc,
-        URL,
         MutationObserver: Observer,
-        console,
       }),
     /** @type {(source: unknown, sourceOrigin: string, data: CourseMessage) => void} */
     receive: (source, sourceOrigin, data) => {

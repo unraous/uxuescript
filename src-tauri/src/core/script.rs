@@ -1,6 +1,6 @@
 use super::url::{Type, classify};
 
-use crate::app::webview::UrlStack;
+use crate::app::webview::course_views::CourseViews;
 use crate::commands::chaoxing::CourseStatus;
 
 use tauri::{Emitter, Manager};
@@ -29,24 +29,29 @@ pub fn obtain(t: Type) -> Option<&'static str> {
 }
 
 /// 页面开始导航时结束旧确认框，加载完成后根据 URL 类型注入对应的脚本。
-pub fn load_on(webview: tauri::Webview, payload: tauri::webview::PageLoadPayload) {
+pub fn load_on(webview: tauri::Webview, payload: tauri::webview::PageLoadPayload, id: uuid::Uuid) {
+    let views = webview.state::<CourseViews>();
     if let tauri::webview::PageLoadEvent::Started = payload.event() {
+        if !views.is_active(id) {
+            return;
+        }
         if let Err(error) = webview.emit_to("chaoxing-mask", "confirmation-dismissed", ()) {
             log::error!("关闭旧页面确认框失败: {error}");
         }
         return;
     }
     if let tauri::webview::PageLoadEvent::Finished = payload.event() {
+        views.record(id, payload.url().clone());
         let url_type = classify(payload.url());
         log::debug!("URL \"{}\" 加载完成, 类别: {:?}", payload.url(), url_type);
-        webview
-            .emit_to("main", "url-update", payload.url().as_str())
-            .ok();
-        webview
-            .emit_to("main", "status-update", CourseStatus::Cancel(()))
-            .ok();
-        let url_stack = webview.state::<UrlStack>();
-        url_stack.push(payload.url().clone());
+        if views.is_active(id) {
+            webview
+                .emit_to("main", "url-update", payload.url().as_str())
+                .ok();
+            webview
+                .emit_to("main", "status-update", CourseStatus::Cancel(()))
+                .ok();
+        }
 
         if let Some(script) = obtain(url_type) {
             log::debug!("正在注入脚本到Webview \"{}\"...", webview.label());

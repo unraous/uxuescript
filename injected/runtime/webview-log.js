@@ -1,4 +1,10 @@
 import { invoke } from "@injected/utils/backend.js";
+
+const label =
+  /** @type {Window & {__TAURI_INTERNALS__?: {metadata: {currentWebview: {label: string}}}}} */ (
+    window
+  ).__TAURI_INTERNALS__.metadata.currentWebview.label;
+
 /** Tauri 日志插件的等级值，与原 console 方法对应。 */
 const levels = {
   log: 3,
@@ -125,7 +131,7 @@ const forwardConsole = (fnName) => {
     );
     void invoke("plugin:log|log", {
       level: levels[fnName],
-      message: `[webview:chaoxing] ${message}`,
+      message: `[webview:${label}] ${message}`,
     }).catch(() => {});
   };
 };

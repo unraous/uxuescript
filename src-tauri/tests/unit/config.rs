@@ -203,3 +203,22 @@ fn legacy_and_unversioned_configs_refresh_models() {
     let legacy = Config::parse(&toml::to_string(&value).unwrap()).unwrap();
     assert_eq!(legacy.llm.providers.lock()["bigmodel"].models, expected);
 }
+
+#[test]
+fn upgrades_and_round_trips_ordered_tabs_and_selection() {
+    let mut config = Config::parse("[options]\nmuteWebview = true").unwrap();
+    let tabs = config.tabs.get_mut();
+    assert_eq!(tabs.items.len(), 1);
+    assert!(!tabs.active.is_nil());
+    assert_eq!(tabs.items[0].id, tabs.active);
+    tabs.items[0].name = "课程首页".into();
+    tabs.active = uuid::Uuid::new_v4();
+    tabs.items.push(super::tabs::Tab {
+        id: tabs.active,
+        name: "高等数学".into(),
+    });
+    let expected = tabs.clone();
+    let saved = toml::to_string_pretty(&config).unwrap();
+    let restored = Config::parse(&saved).unwrap();
+    assert_eq!(restored.tabs.into_inner(), expected);
+}

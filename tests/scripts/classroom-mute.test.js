@@ -1,9 +1,8 @@
-import { runInNewContext } from "node:vm";
+import { runFrame } from "./frame.js";
 import { flushPromises } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import { main } from "@injected/chaoxing/classroom-mute.js";
 import { invoke } from "@injected/utils/backend.js";
-import script from "../../dist/scripts/embedded/classroom-mute.js?raw";
 
 const backend = vi.hoisted(() => ({
   invoke: vi.fn().mockResolvedValue(undefined),
@@ -90,6 +89,7 @@ it("applies the top frame's mute decision to a player in an iframe", () => {
   const listeners = new Map();
   const top = { postMessage: vi.fn() };
   const frame = {
+    location: { host: "k.chaoxing.com", origin: "https://k.chaoxing.com" },
     top,
     addEventListener: (
       /** @type {string} */ type,
@@ -99,7 +99,7 @@ it("applies the top frame's mute decision to a player in an iframe", () => {
   const doc = document.implementation.createHTMLDocument();
   doc.body.innerHTML = '<video id="myVideo"></video>';
   const video = doc.querySelector("video");
-  runInNewContext(script, { window: frame, document: doc, HTMLVideoElement });
+  runFrame({ window: frame, document: doc });
   doc.dispatchEvent(new Event("DOMContentLoaded"));
   expect(top.postMessage).toHaveBeenCalledWith(
     "uxue-classroom-mute-request",

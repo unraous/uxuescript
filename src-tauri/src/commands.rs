@@ -38,6 +38,6 @@ fn course_webview(window: &tauri::Window) -> anyhow::Result<tauri::Webview> {
     use tauri::Manager;
 
     window
-        .get_webview("chaoxing")
-        .ok_or_else(|| anyhow::anyhow!("未找到超星 Webview: chaoxing"))
+        .state::<crate::app::webview::course_views::CourseViews>()
+        .active_view(window)
 }

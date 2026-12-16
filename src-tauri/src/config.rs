@@ -2,12 +2,14 @@ pub mod general;
 pub mod llm;
 pub mod options;
 pub mod path;
+pub mod tabs;
 pub mod theme;
 
 use general::GeneralConfig;
 use llm::LLMConfig;
 use options::OptionsConfig;
 use path::PathsConfig;
+use tabs::TabsConfig;
 use theme::ThemeConfig;
 
 use anyhow::Result;
@@ -19,6 +21,7 @@ use std::sync::LazyLock;
 #[serde(default)]
 pub struct Config {
     pub version: String,
+    pub tabs: Mutex<TabsConfig>,
     pub log_level: log::LevelFilter,
     pub paths: PathsConfig,
     pub options: Mutex<OptionsConfig>,
@@ -31,6 +34,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             version: env!("CARGO_PKG_VERSION").into(),
+            tabs: Mutex::default(),
             log_level: if cfg!(debug_assertions) {
                 log::LevelFilter::Debug
             } else {
