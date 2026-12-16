@@ -2,14 +2,23 @@
 import TheChaoxingWebviewController from "@/components/TheChaoxingWebviewController.vue";
 import TheCourseDashboard from "@/components/TheCourseDashboard.vue";
 import TheChaoxingTabs from "@/components/TheChaoxingTabs.vue";
+import { ref } from "vue";
+
+const activeTab = ref<string>();
 </script>
 
 <template>
   <div class="right-container">
     <TheCourseDashboard class="dashboard" />
-    <TheChaoxingTabs class="tabs" />
+    <TheChaoxingTabs
+      class="tabs"
+      @active-change="activeTab = $event"
+    />
     <div class="chaoxing-webview">
-      <TheChaoxingWebviewController class="controller" />
+      <TheChaoxingWebviewController
+        class="controller"
+        :active-tab="activeTab"
+      />
     </div>
   </div>
 </template>

@@ -9,6 +9,7 @@ import TabAction from "./TabAction.vue";
 
 const props = defineProps<{
   active: boolean;
+  closable: boolean;
 }>();
 
 const emit = defineEmits<{ select: []; close: [] }>();
@@ -144,6 +145,7 @@ watch(
             />
           </Transition>
           <TabAction
+            v-if="closable"
             :icon="CloseIcon"
             :aria-label="`关闭${name}`"
             @click="emit('close')"

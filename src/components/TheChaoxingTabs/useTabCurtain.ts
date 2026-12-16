@@ -92,6 +92,7 @@ export function useTabCurtain(
   watchPostEffect((cleanup) => {
     const container = strip.value!;
     const size = count();
+    if (!size) return;
     const active = selected();
     const { widthsAt, positionAt } = createTabLayout(size, active);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");

@@ -1,36 +1,58 @@
 <script setup lang="ts">
 import AddIcon from "@/assets/add.svg?component";
 import TabAction from "./TheChaoxingTabs/TabAction.vue";
-import { ref, useTemplateRef } from "vue";
+import { computed, onMounted, shallowRef, useTemplateRef } from "vue";
+import { commands, type CourseTabs } from "@/services/cmds";
+import { showError } from "@/services/errors";
 import ChaoxingTab from "./TheChaoxingTabs/ChaoxingTab.vue";
 import { useTabCurtain } from "./TheChaoxingTabs/useTabCurtain";
 
-const limit = 10;
-const tabs = ref(
-  ["学习通首页", "高等数学", "大学英语"].map((name, id) => ({ id, name })),
-);
-const activeId = ref<number | undefined>(1);
+const emit = defineEmits<{ activeChange: [id: string] }>();
+const state = shallowRef<CourseTabs>();
+const tabs = computed(() => state.value?.items ?? []);
 const leaveTab = useTabCurtain(
   useTemplateRef<HTMLDivElement>("strip"),
   () => tabs.value.length,
-  () => tabs.value.findIndex((tab) => tab.id === activeId.value),
+  () => tabs.value.findIndex((tab) => tab.id === state.value?.active),
 );
-let nextId = tabs.value.length;
-let serial = 0;
+
+// Keep focusout saves and the following click in order across IPC round trips.
+let pending = Promise.resolve();
+function update(action: () => Promise<CourseTabs>) {
+  pending = pending.then(async () => {
+    try {
+      const next = await action();
+      const previous = state.value?.active;
+      state.value = next;
+      if (previous !== next.active) emit("activeChange", next.active);
+    } catch (error) {
+      await showError("更新标签页失败", error);
+    }
+  });
+}
 
 function addTab() {
-  const name = `新标签页 ${++serial}`;
-  const id = nextId++;
-  tabs.value.push({ id, name });
-  activeId.value = id;
+  update(() => {
+    const names = new Set(tabs.value.map((tab) => tab.name));
+    let serial = 1;
+    while (names.has(`新标签页 ${serial}`)) serial++;
+    return commands.openTab(`新标签页 ${serial}`);
+  });
 }
 
-function closeTab(index: number) {
-  const [closed] = tabs.value.splice(index, 1);
-  if (closed.id === activeId.value) {
-    activeId.value = tabs.value[index]?.id ?? tabs.value[index - 1]?.id;
-  }
+function selectTab(id: string) {
+  update(() => commands.selectTab(id));
 }
+
+function renameTab(id: string, name: string) {
+  update(() => commands.renameTab(id, name));
+}
+
+function closeTab(id: string) {
+  update(() => commands.closeTab(id));
+}
+
+onMounted(() => update(commands.courseTabs));
 </script>
 
 <template>
@@ -44,18 +66,20 @@ function closeTab(index: number) {
         @leave="leaveTab"
       >
         <ChaoxingTab
-          v-for="(tab, index) in tabs"
+          v-for="tab in tabs"
           :key="tab.id"
-          v-model:name="tab.name"
-          :active="activeId === tab.id"
-          @select="activeId = tab.id"
-          @close="closeTab(index)"
+          :name="tab.name"
+          :closable="tabs.length > 1"
+          :active="state?.active === tab.id"
+          @select="selectTab(tab.id)"
+          @update:name="renameTab(tab.id, $event)"
+          @close="closeTab(tab.id)"
         />
       </TransitionGroup>
     </div>
     <TabAction
       class="add"
-      :disabled="tabs.length >= limit"
+      :disabled="!state?.canOpen"
       :icon="AddIcon"
       aria-label="新建标签页"
       @click="addTab"

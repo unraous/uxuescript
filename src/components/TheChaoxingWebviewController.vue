@@ -12,6 +12,8 @@ import VRollTransition from "@/components/base/VRollTransition.vue";
 import { commands } from "@/services/cmds";
 import { showError } from "@/services/errors";
 
+const props = defineProps<{ activeTab?: string }>();
+
 // Webview 缩放控制阶梯表
 const ZOOM_LEVELS = [
   0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5,
@@ -28,7 +30,7 @@ const currentZoomText = computed(
 const canZoomIn = computed(() => zoomIndex.value < ZOOM_LEVELS.length - 1);
 const canZoomOut = computed(() => zoomIndex.value > 0);
 
-watch(zoomIndex, async (newIndex) => {
+watch([zoomIndex, () => props.activeTab], async ([newIndex]) => {
   await commands.setZoom(ZOOM_LEVELS[newIndex]).catch((e) =>
     showError("设置Webview缩放失败", e),
   );
@@ -59,6 +61,8 @@ const updateNavState = async () => {
     isNavigating.value = false;
   }
 };
+
+watch(() => props.activeTab, updateNavState);
 
 /** 导航互斥包装：等待 URL 事件更新导航状态后解锁，命令失败时立即解锁。 */
 const withNavLock = (

@@ -1,27 +1,115 @@
 import { createTabLayout } from "@/components/TheChaoxingTabs/useTabCurtain";
 import { gsap } from "gsap";
 import { nextTick } from "vue";
-import { mount } from "@vue/test-utils";
-import { afterEach, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import TheChaoxingTabs from "@/components/TheChaoxingTabs.vue";
 
+import { commands, type CourseTabs } from "@/services/cmds";
+import { showError } from "@/services/errors";
+
+vi.mock("@/services/cmds", () => ({
+  commands: {
+    courseTabs: vi.fn(),
+    openTab: vi.fn(),
+    closeTab: vi.fn(),
+    selectTab: vi.fn(),
+    renameTab: vi.fn(),
+  },
+}));
+vi.mock("@/services/errors", () => ({ showError: vi.fn() }));
+
+beforeEach(() => {
+  // IPC awaits may cross a frame. Advance GSAP explicitly in animation tests.
+  gsap.globalTimeline.pause();
+  const state: CourseTabs = {
+    items: ["学习通首页", "高等数学", "大学英语"].map((name, i) => ({
+      name,
+      id: String(i),
+    })),
+    active: "1",
+    canOpen: true,
+  };
+  let serial = 3;
+  function snapshot() {
+    state.canOpen = state.items.length < 10;
+    return Promise.resolve(structuredClone(state));
+  }
+  vi.mocked(commands.courseTabs).mockImplementation(snapshot);
+  vi.mocked(commands.openTab).mockImplementation((name) => {
+    state.active = String(serial++);
+    state.items.push({ name, id: state.active });
+    return snapshot();
+  });
+  vi.mocked(commands.selectTab).mockImplementation((id) => {
+    state.active = id;
+    return snapshot();
+  });
+  vi.mocked(commands.renameTab).mockImplementation((id, name) => {
+    state.items.find((tab) => tab.id === id)!.name = name;
+    return snapshot();
+  });
+  vi.mocked(commands.closeTab).mockImplementation((id) => {
+    const i = state.items.findIndex((tab) => tab.id === id);
+    state.items.splice(i, 1);
+    if (state.active === id)
+      state.active = (state.items[i] ?? state.items[i - 1]).id;
+    return snapshot();
+  });
+});
+
 afterEach(() => {
+  gsap.globalTimeline.resume();
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("respects the backend limits and hides close on the last tab", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.mocked(commands.courseTabs).mockResolvedValueOnce({
+    items: [{ id: "saved", name: "课程" }],
+    active: "saved",
+    canOpen: false,
+  });
+  const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
+  expect(tabs.get<HTMLButtonElement>(".add").element.disabled).toBe(true);
+  expect(tabs.find('[aria-label="关闭课程"]').exists()).toBe(false);
+  expect(tabs.emitted("activeChange")).toEqual([["saved"]]);
+  tabs.unmount();
+});
+
+it("keeps the current selection when switching fails", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
+  vi.mocked(commands.selectTab).mockRejectedValueOnce("failed");
+  await tabs.get('[title="学习通首页"]').trigger("click");
+  await flushPromises();
+  expect(showError).toHaveBeenCalledWith("更新标签页失败", "failed");
+  expect(tabs.get(".active .name").text()).toBe("高等数学");
+  expect(tabs.emitted("activeChange")).toEqual([["1"]]);
+  tabs.unmount();
 });
 
 it("keeps rename on the selected tab when switching, closing and adding tabs", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
   const rename = '[aria-label^="重命名"]';
   expect(tabs.findAll(rename)).toHaveLength(1);
   await tabs.get('[aria-label="重命名高等数学"]').trigger("click");
+  await flushPromises();
   await tabs.get("input").setValue("微积分");
   await tabs.get('[title="学习通首页"]').trigger("click");
+  await flushPromises();
   expect(tabs.find("input").exists()).toBe(false);
   expect(tabs.get(rename).attributes("aria-label")).toBe("重命名学习通首页");
   await tabs.get('[aria-label="关闭学习通首页"]').trigger("click");
+  await flushPromises();
   expect(tabs.get(rename).attributes("aria-label")).toBe("重命名微积分");
   await tabs.get('[aria-label="新建标签页"]').trigger("click");
+  await flushPromises();
   expect(tabs.findAll(rename)).toHaveLength(1);
   expect(tabs.get(rename).attributes("aria-label")).toBe("重命名新标签页 1");
   tabs.unmount();
@@ -32,6 +120,7 @@ it("locks both actions until the outgoing and incoming animations finish", async
   const tabs = mount(TheChaoxingTabs, {
     global: { stubs: { transition: false } },
   });
+  await flushPromises();
   const actions = () => tabs.get(".active .actions").element as HTMLElement;
   async function finishAnimation() {
     const [tween] = gsap.getTweensOf(actions());
@@ -39,6 +128,7 @@ it("locks both actions until the outgoing and incoming animations finish", async
     await nextTick();
   }
   await tabs.get('[aria-label="重命名高等数学"]').trigger("click");
+  await flushPromises();
   expect(actions().inert).toBe(true);
   expect(tabs.find('[aria-label="保存"]').exists()).toBe(false);
   await finishAnimation();
@@ -47,6 +137,7 @@ it("locks both actions until the outgoing and incoming animations finish", async
   await finishAnimation();
   expect(actions().inert).toBe(false);
   await tabs.get('[aria-label="取消"]').trigger("click");
+  await flushPromises();
   expect(actions().inert).toBe(true);
   await finishAnimation();
   expect(actions().inert).toBe(true);
@@ -59,10 +150,13 @@ it("locks both actions until the outgoing and incoming animations finish", async
 it("caps tabs at ten and expands the pointed tab without shrinking the selection", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
   const add = tabs.get<HTMLButtonElement>(".add");
   for (let i = 3; i < 10; i++) await add.trigger("click");
+  await flushPromises();
   expect(add.element.disabled).toBe(true);
   await add.trigger("click");
+  await flushPromises();
   const items = tabs.findAll<HTMLElement>(".tab-container");
   expect(items).toHaveLength(10);
   const strip = tabs.get<HTMLElement>(".strip").element;
@@ -82,6 +176,7 @@ it("caps tabs at ten and expands the pointed tab without shrinking the selection
   expect(width(3)).toBeLessThan(expanded);
   expect(width(9)).toBe(18);
   await tabs.get('[aria-label="关闭学习通首页"]').trigger("click");
+  await flushPromises();
   expect(add.element.disabled).toBe(false);
   tabs.unmount();
 });
@@ -129,7 +224,9 @@ it("retargets the same GSAP tween when the pointer reverses", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const quickTo = vi.spyOn(gsap, "quickTo");
   const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
   for (let i = 3; i < 6; i++) await tabs.get(".add").trigger("click");
+  await flushPromises();
   const strip = tabs.get<HTMLElement>(".strip").element;
   vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(
     new DOMRect(0, 0, 900, 30),
@@ -159,6 +256,7 @@ it("resizes the whole strip from the visible frame when adding during a close", 
   const tabs = mount(TheChaoxingTabs, {
     global: { stubs: { "transition-group": false, transition: false } },
   });
+  await flushPromises();
   const add = tabs.get(".add");
   const widths = () =>
     tabs
@@ -168,9 +266,11 @@ it("resizes the whole strip from the visible frame when adding during a close", 
       );
   for (let i = 3; i < 5; i++) {
     await add.trigger("click");
+    await flushPromises();
     advanceLayout(1);
   }
   await add.trigger("click");
+  await flushPromises();
   expect(widths()).toEqual([18, 18, 18, 18, 18, 0]);
   advanceLayout(0.5);
   expect(widths()[0]).toBeLessThan(18);
@@ -180,16 +280,19 @@ it("resizes the whole strip from the visible frame when adding during a close", 
   advanceLayout(1);
   const six = widths();
   await tabs.get('[aria-label="关闭高等数学"]').trigger("click");
+  await flushPromises();
   expect(widths()).toEqual(six);
   advanceLayout(0.5);
   const halfway = widths();
   expect(halfway[1]).toBeLessThan(six[1]);
   expect(halfway[1]).toBeGreaterThan(0);
   await add.trigger("click");
+  await flushPromises();
   expect(widths()).toEqual([...halfway, 0]);
   advanceLayout(1);
   expect(widths()).toEqual(six);
   await tabs.get('[title="学习通首页"]').trigger("click");
+  await flushPromises();
   expect(widths()).toEqual(six);
   advanceLayout(1);
   expect(widths()[0]).toBe(18);
@@ -200,7 +303,9 @@ it("retracts in place and resumes from the visible widths on re-entry", async ()
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const quickTo = vi.spyOn(gsap, "quickTo");
   const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
   for (let i = 3; i < 10; i++) await tabs.get(".add").trigger("click");
+  await flushPromises();
   advanceLayout(1);
   const strip = tabs.get<HTMLElement>(".strip").element;
   vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(

@@ -14,6 +14,7 @@ use anyhow::{Context, Result};
 use navigation::UrlStack;
 use parking_lot::Mutex;
 use std::collections::HashMap;
+pub use tabs::CourseTabs;
 use tabs::{after_close, check_open, index, startup_order};
 use tauri::{
     Manager, Webview, WebviewBuilder, WebviewUrl, Window, utils::config::BackgroundThrottlingPolicy,
@@ -106,8 +107,8 @@ impl CourseViews {
         }
     }
 
-    pub fn tabs(&self) -> TabsConfig {
-        CONFIG.tabs.lock().clone()
+    pub fn tabs(&self) -> CourseTabs {
+        CourseTabs::from(&*CONFIG.tabs.lock())
     }
 
     pub fn init(&self, window: &Window) -> Result<Vec<Webview>> {

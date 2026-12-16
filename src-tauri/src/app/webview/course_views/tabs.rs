@@ -1,8 +1,30 @@
-use crate::config::tabs::TabsConfig;
+use crate::config::tabs::{Tab, TabsConfig};
 use anyhow::{Context, Result, ensure};
 use uuid::Uuid;
 
 const LIMIT: usize = 10;
+
+#[derive(serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseTabs {
+    pub items: Vec<Tab>,
+    pub active: Uuid,
+    pub can_open: bool,
+}
+
+fn can_open(tabs: &TabsConfig) -> bool {
+    tabs.items.len() < LIMIT
+}
+
+impl From<&TabsConfig> for CourseTabs {
+    fn from(tabs: &TabsConfig) -> Self {
+        Self {
+            items: tabs.items.clone(),
+            active: tabs.active,
+            can_open: can_open(tabs),
+        }
+    }
+}
 
 pub(super) fn index(tabs: &TabsConfig, id: Uuid) -> Result<usize> {
     tabs.items
@@ -12,7 +34,7 @@ pub(super) fn index(tabs: &TabsConfig, id: Uuid) -> Result<usize> {
 }
 
 pub(super) fn check_open(tabs: &TabsConfig, id: Uuid) -> Result<()> {
-    ensure!(tabs.items.len() < LIMIT, "最多打开 {LIMIT} 个标签页");
+    ensure!(can_open(tabs), "最多打开 {LIMIT} 个标签页");
     ensure!(
         !tabs.items.iter().any(|tab| tab.id == id),
         "标签页 [{id}] 已存在"

@@ -52,6 +52,11 @@ export const commands = {
 	showContent: () => __TAURI_INVOKE<null>("show_content"),
 	/**  异步隐藏遮罩，避免遮罩 Webview 等待自身 IPC 调用链；开屏完成时通知主界面。 */
 	hideMask: (notifyStartup: boolean) => __TAURI_INVOKE<null>("hide_mask", { notifyStartup }),
+	courseTabs: () => __TAURI_INVOKE<CourseTabs>("course_tabs"),
+	openTab: (name: string) => __TAURI_INVOKE<CourseTabs>("open_tab", { name }),
+	selectTab: (id: string) => __TAURI_INVOKE<CourseTabs>("select_tab", { id }),
+	closeTab: (id: string) => __TAURI_INVOKE<CourseTabs>("close_tab", { id }),
+	renameTab: (id: string, name: string) => __TAURI_INVOKE<CourseTabs>("rename_tab", { id, name }),
 	/**  在课程视图跳转到任务页面，并保存返回地址。 */
 	navigateToTask: (url: string) => __TAURI_INVOKE<null>("navigate_to_task", { url }),
 	/**  任务完成后返回之前的页面，并发放一次性恢复凭证。 */
@@ -133,6 +138,12 @@ export type CourseMetadata = {
 };
 
 export type CourseStatus = { kind: "waiting"; payload: null } | { kind: "start"; payload: null } | { kind: "chapter"; payload: ChapterProgressPayload } | { kind: "tab"; payload: TabProgressPayload } | { kind: "task"; payload: TaskProgressPayload } | { kind: "cancel"; payload: null } | { kind: "finish"; payload: null };
+
+export type CourseTabs = {
+	items: Tab[],
+	active: string,
+	canOpen: boolean,
+};
 
 /**  条目：篇负责组织关系，题负责表达需要作答的内容。 */
 export type Entry = { type: "section"; data: Section } | { type: "question"; data: Question };
@@ -268,6 +279,11 @@ export type Section = {
 	title: string,
 	passage: Passage | null,
 	entries: Entry[],
+};
+
+export type Tab = {
+	id: string,
+	name: string,
 };
 
 export type TabProgressPayload = {
