@@ -20,7 +20,7 @@ impl Default for TabsConfig {
             active,
             items: vec![Tab {
                 id: active,
-                name: "学习通首页".into(),
+                name: "账号 1".into(),
             }],
         }
     }

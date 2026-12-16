@@ -56,8 +56,8 @@ function addTab() {
   update(() => {
     const names = new Set(tabs.value.map((tab) => tab.name));
     let serial = 1;
-    while (names.has(`新标签页 ${serial}`)) serial++;
-    return commands.openTab(`新标签页 ${serial}`);
+    while (names.has(`账号 ${serial}`)) serial++;
+    return commands.openTab(`账号 ${serial}`);
   });
 }
 
@@ -142,7 +142,7 @@ onUnmounted(() => unlisteners.forEach((unlisten) => unlisten()));
       class="add"
       :disabled="!state?.canOpen"
       :icon="AddIcon"
-      aria-label="新建标签页"
+      aria-label="添加账号"
       @click="addTab"
     />
   </div>

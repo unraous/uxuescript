@@ -82,6 +82,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("uses the first available account number without renaming saved entries", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  await commands.renameTab("1", "账号 1");
+  await commands.renameTab("2", "账号 3");
+  vi.mocked(commands.renameTab).mockClear();
+  const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
+  await tabs.get('[aria-label="添加账号"]').trigger("click");
+  await flushPromises();
+  expect(commands.openTab).toHaveBeenCalledWith("账号 2");
+  expect(commands.renameTab).not.toHaveBeenCalled();
+  expect(tabs.get(".active .name").text()).toBe("账号 2");
+  tabs.unmount();
+});
+
 it("respects the backend limits and hides close on the last tab", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.mocked(commands.courseTabs).mockResolvedValueOnce({
@@ -144,7 +159,7 @@ it("waits for confirmation before closing the named background tab", async () =>
 });
 
 it.each([
-  ["open", ".add", "3", "新标签页 1"],
+  ["open", ".add", "3", "账号 1"],
   ["select", '[title="学习通首页"]', "0", "学习通首页"],
   ["close", '[aria-label="关闭高等数学"]', "2", "大学英语"],
 ] as const)(
@@ -165,10 +180,10 @@ it.each([
     await flushPromises();
     expect(command).toHaveBeenCalledOnce();
     if (opening) {
-      snapshot.items.push({ id: "3", name: "新标签页 1" });
+      snapshot.items.push({ id: "3", name: "账号 1" });
       notifyTabs({ payload: snapshot });
       await nextTick();
-      expect(tabs.get('[title="新标签页 1"]').attributes("aria-pressed")).toBe(
+      expect(tabs.get('[title="账号 1"]').attributes("aria-pressed")).toBe(
         "false",
       );
     }
@@ -272,10 +287,10 @@ it("keeps rename on the selected tab when switching, closing and adding tabs", a
   await tabs.get('[aria-label="关闭学习通首页"]').trigger("click");
   await flushPromises();
   expect(tabs.get(rename).attributes("aria-label")).toBe("重命名微积分");
-  await tabs.get('[aria-label="新建标签页"]').trigger("click");
+  await tabs.get('[aria-label="添加账号"]').trigger("click");
   await flushPromises();
   expect(tabs.findAll(rename)).toHaveLength(1);
-  expect(tabs.get(rename).attributes("aria-label")).toBe("重命名新标签页 1");
+  expect(tabs.get(rename).attributes("aria-label")).toBe("重命名账号 1");
   tabs.unmount();
 });
 
