@@ -174,8 +174,8 @@ watch(
   display: flex;
   align-items: center;
   overflow: hidden;
-  width: 10rem;
-  min-width: 6em;
+  width: var(--tab-width);
+  min-width: 0;
   box-sizing: border-box;
   background-color: color-mix(
     in srgb,
@@ -187,31 +187,10 @@ watch(
     var(--theme-white) var(--chaoxing-tab-selection),
     var(--theme-brand-deep)
   );
-  border-right: 1px solid
+  box-shadow: inset -1px 0
     color-mix(in srgb, var(--theme-brand) 25%, transparent);
   cursor: pointer;
-  transition:
-    flex-shrink 240ms cubic-bezier(0.4, 0, 0.2, 1),
-    --chaoxing-tab-selection 150ms ease-in-out;
-}
-
-.tab-enter-active,
-.tab-leave-active {
-  transition:
-    width 240ms cubic-bezier(0.4, 0, 0.2, 1),
-    min-width 240ms cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 160ms ease;
-}
-
-.tab-enter-from,
-.tab-leave-to {
-  width: 0;
-  min-width: 0;
-  opacity: 0;
-}
-
-.tab-leave-active {
-  pointer-events: none;
+  transition: --chaoxing-tab-selection 150ms ease-in-out;
 }
 
 .tab-container::before {
@@ -230,7 +209,6 @@ watch(
 }
 
 .active {
-  flex-shrink: 0;
   --chaoxing-tab-selection: 100%;
 }
 
@@ -259,7 +237,7 @@ input.name {
 
   flex: 1;
   min-width: 0;
-  padding: 0 0.75em;
+  padding: 0 0 0 min(0.75em, 1cqw);
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;

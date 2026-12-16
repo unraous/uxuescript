@@ -1,29 +1,22 @@
 <script setup lang="ts">
 import AddIcon from "@/assets/add.svg?component";
 import TabAction from "./TheChaoxingTabs/TabAction.vue";
-import { ref, watch } from "vue";
+import { ref, useTemplateRef } from "vue";
 import ChaoxingTab from "./TheChaoxingTabs/ChaoxingTab.vue";
+import { useTabCurtain } from "./TheChaoxingTabs/useTabCurtain";
 
+const limit = 10;
 const tabs = ref(
   ["学习通首页", "高等数学", "大学英语"].map((name, id) => ({ id, name })),
 );
 const activeId = ref<number | undefined>(1);
-const strip = ref<HTMLDivElement>();
+const leaveTab = useTabCurtain(
+  useTemplateRef<HTMLDivElement>("strip"),
+  () => tabs.value.length,
+  () => tabs.value.findIndex((tab) => tab.id === activeId.value),
+);
 let nextId = tabs.value.length;
 let serial = 0;
-
-function revealActiveTab() {
-  strip.value?.querySelector(".active:not(.tab-leave-active)")?.scrollIntoView({
-    block: "nearest",
-    inline: "nearest",
-  });
-}
-
-watch(activeId, revealActiveTab, { flush: "post" });
-
-function onTabTransitionEnd(event: TransitionEvent) {
-  if (event.propertyName === "flex-shrink") revealActiveTab();
-}
 
 function addTab() {
   const name = `新标签页 ${++serial}`;
@@ -45,12 +38,10 @@ function closeTab(index: number) {
     <div
       ref="strip"
       class="strip"
-      @transitionend="onTabTransitionEnd"
     >
       <TransitionGroup
-        name="tab"
-        @after-enter="revealActiveTab"
-        @after-leave="revealActiveTab"
+        :css="false"
+        @leave="leaveTab"
       >
         <ChaoxingTab
           v-for="(tab, index) in tabs"
@@ -64,6 +55,7 @@ function closeTab(index: number) {
     </div>
     <TabAction
       class="add"
+      :disabled="tabs.length >= limit"
       :icon="AddIcon"
       aria-label="新建标签页"
       @click="addTab"
@@ -73,6 +65,9 @@ function closeTab(index: number) {
 
 <style scoped>
 .tab-list {
+  container-type: inline-size;
+  box-sizing: border-box;
+  padding-right: 3vh;
   display: flex;
   color: var(--theme-brand-deep);
   font-size: min(0.875rem, 1.8vh);
@@ -80,11 +75,12 @@ function closeTab(index: number) {
 
 .strip {
   display: flex;
-  overflow-x: auto;
-  scrollbar-width: none;
+  min-width: 0;
+  overflow: clip;
 }
 
 .add {
+  margin-right: -3vh;
   position: relative;
   isolation: isolate;
   height: 100%;
@@ -101,7 +97,7 @@ function closeTab(index: number) {
   transition: opacity 150ms ease;
 }
 
-.add:hover::before {
+.add:enabled:hover::before {
   opacity: 1;
 }
 
