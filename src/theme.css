@@ -57,6 +57,14 @@
     var(--theme-black) 50%,
     var(--theme-white)
   );
+  --theme-button-gradient: conic-gradient(
+    from 145deg at 50% 0%,
+    color-mix(in srgb, var(--theme-brand), var(--theme-black) 25%) 0deg,
+    var(--theme-brand) 160deg,
+    color-mix(in srgb, var(--theme-brand), var(--theme-white) 75%) 180deg,
+    var(--theme-brand) 200deg,
+    color-mix(in srgb, var(--theme-brand), var(--theme-black) 25%) 360deg
+  );
   --theme-page-gradient: linear-gradient(
     135deg,
     var(--theme-surface) 0%,

@@ -36,7 +36,8 @@ fn same_course_has_separate_metadata_and_progress_in_each_view() {
     let current = views.runtime(tabs.active).unwrap().progress.clone();
     assert_eq!(current.metadata.title, "B");
     assert_eq!(serde_json::to_value(current).unwrap()["state"], "executing");
-    views.remove(&mut tabs, 1, first);
+    views.set_active(&mut tabs, first);
+    views.remove(&mut tabs, 1);
     assert!(views.runtime(second).is_err());
     let restored = views.runtime(tabs.active).unwrap().progress.clone();
     assert_eq!(restored.metadata.title, "A");
@@ -58,7 +59,8 @@ fn confirmations_follow_selection_and_expire_on_navigation_or_close() {
     assert!(a.has_changed().is_err());
     assert!(!b.has_changed().unwrap());
     let fresh = views.register_prompt(first).unwrap().unwrap();
-    views.remove(&mut tabs, 1, first);
+    views.set_active(&mut tabs, first);
+    views.remove(&mut tabs, 1);
     assert!(b.has_changed().is_err());
     assert!(fresh.has_changed().unwrap());
 }

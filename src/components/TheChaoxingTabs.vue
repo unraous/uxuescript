@@ -30,18 +30,21 @@ const leaveTab = useTabCurtain(
   () => tabs.value.findIndex((tab) => tab.id === state.value?.active),
 );
 
+function applyTabs(next: CourseTabs) {
+  const previous = state.value?.active;
+  state.value = next;
+  if (previous !== next.active) {
+    emit("activeChange", next.active);
+    emit("navigation", next.navigation);
+  }
+}
+
 // Keep focusout saves and the following click in order across IPC round trips.
 let pending = Promise.resolve();
 function update(action: () => Promise<CourseTabs>) {
   pending = pending.then(async () => {
     try {
-      const next = await action();
-      const previous = state.value?.active;
-      state.value = next;
-      if (previous !== next.active) {
-        emit("activeChange", next.active);
-        emit("navigation", next.navigation);
-      }
+      applyTabs(await action());
     } catch (error) {
       await showError("更新标签页失败", error);
     }
@@ -69,24 +72,32 @@ function closeTab(id: string) {
   update(() => commands.closeTab(id));
 }
 
-let unlisten: UnlistenFn | undefined;
+const unlisteners: UnlistenFn[] = [];
 onMounted(async () => {
   try {
-    unlisten = await listen<[string, NavigationState]>(
-      "navigation-update",
-      ({ payload: [id, navigation] }) => {
-        // A new page can finish loading before its tab command returns.
-        void pending.then(() => {
-          if (id === state.value?.active) emit("navigation", navigation);
-        });
-      },
+    // Selection commits under cover, while the command still awaits reveal.
+    unlisteners.push(
+      await listen<CourseTabs>("course-tabs-changed", ({ payload }) =>
+        applyTabs(payload),
+      ),
+    );
+    unlisteners.push(
+      await listen<[string, NavigationState]>(
+        "navigation-update",
+        ({ payload: [id, navigation] }) => {
+          // A new page can finish loading before its tab command returns.
+          void pending.then(() => {
+            if (id === state.value?.active) emit("navigation", navigation);
+          });
+        },
+      ),
     );
   } catch (error) {
-    void showError("注册导航监听失败", error);
+    void showError("注册标签页监听失败", error);
   }
   update(commands.courseTabs);
 });
-onUnmounted(() => unlisten?.());
+onUnmounted(() => unlisteners.forEach((unlisten) => unlisten()));
 </script>
 
 <template>

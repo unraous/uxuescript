@@ -206,23 +206,9 @@ impl Layers {
         Ok(())
     }
 
-    pub async fn close(&self, webview: &Webview, next: Option<String>) -> Result<()> {
-        let window = webview.window();
-        let mut order = self.order(&window).await?;
-        if let Some(label) = next.as_ref() {
-            let target = window
-                .get_webview(label)
-                .with_context(|| format!("未找到同级 WebView: {label}"))?;
-            place(&mut order, &target, COURSE).await?;
-        }
-        if let Err(error) = webview.close() {
-            if next.is_some() {
-                place(&mut order, webview, COURSE)
-                    .await
-                    .context("关闭失败后恢复原标签页层级失败")?;
-            }
-            return Err(error.into());
-        }
+    pub async fn close(&self, webview: &Webview) -> Result<()> {
+        let mut order = self.order(&webview.window()).await?;
+        webview.close()?;
         order.retain(|entry| entry.label != webview.label());
         Ok(())
     }

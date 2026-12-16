@@ -2,6 +2,7 @@ mod navigation;
 mod runtime;
 mod tabs;
 
+use super::course_mask::{CourseMask, VisibleMask};
 use super::layer::{COURSE, Layers, WebviewLayer};
 use crate::config::{
     CONFIG,
@@ -18,7 +19,8 @@ use std::collections::HashMap;
 pub use tabs::CourseTabs;
 use tabs::{after_close, check_open, index, startup_order};
 use tauri::{
-    Manager, Webview, WebviewBuilder, WebviewUrl, Window, utils::config::BackgroundThrottlingPolicy,
+    Emitter, Manager, Webview, WebviewBuilder, WebviewUrl, Window,
+    utils::config::BackgroundThrottlingPolicy,
 };
 use uuid::Uuid;
 
@@ -71,10 +73,17 @@ fn create_webview(window: &Window, id: Uuid) -> Result<Webview> {
 
     let builder = configure_profile(window, builder, id)?;
     let (position, size) = super::course_bounds(super::logical_size(window)?);
-    Ok(window.add_child(builder, position, size)?)
+    let webview = window.add_child(builder, position, size)?;
+    if let Err(error) = webview.hide() {
+        webview
+            .close()
+            .context("隐藏新课程失败，回收 WebView 失败")?;
+        return Err(error.into());
+    }
+    Ok(webview)
 }
 
-async fn mount_webview(window: &Window, id: Uuid) -> Result<()> {
+async fn mount_webview(window: &Window, id: Uuid) -> Result<Webview> {
     let webview = create_webview(window, id)?;
     if let Err(error) = window.state::<Layers>().add(&webview, COURSE).await {
         webview
@@ -82,7 +91,7 @@ async fn mount_webview(window: &Window, id: Uuid) -> Result<()> {
             .context("新增标签页层级设置失败，回收 WebView 失败")?;
         return Err(error);
     }
-    Ok(())
+    Ok(webview)
 }
 
 fn view(window: &Window, id: Uuid) -> Result<Webview> {
@@ -91,7 +100,22 @@ fn view(window: &Window, id: Uuid) -> Result<Webview> {
         .with_context(|| format!("未找到课程 WebView [{id}]"))
 }
 
+async fn transition<F: Future<Output = Result<()>>>(
+    id: Uuid,
+    play: impl Fn(&'static str) -> F,
+    switch: impl Future<Output = Result<()>>,
+) -> Result<()> {
+    play("cover").await.context("课程切换入场失败")?;
+    let result = switch.await;
+    // Always uncover. A failed exit cannot undo an already committed selection.
+    if let Err(error) = play("reveal").await {
+        log::warn!("课程 [{id}] 切换退场失败: {error:#}");
+    }
+    result
+}
+
 pub struct CourseViews {
+    mask: CourseMask,
     runtimes: Mutex<HashMap<Uuid, CourseRuntime>>,
     // Serialize native changes without holding the configuration lock across await.
     changes: tokio::sync::Mutex<()>,
@@ -105,6 +129,7 @@ impl CourseViews {
             .map(|tab| (tab.id, CourseRuntime::default()))
             .collect();
         Self {
+            mask: CourseMask::default(),
             runtimes: Mutex::new(runtimes),
             changes: tokio::sync::Mutex::new(()),
         }
@@ -117,11 +142,7 @@ impl CourseViews {
     pub fn init(&self, window: &Window) -> Result<Vec<Webview>> {
         let ids = startup_order(&CONFIG.tabs.lock())?;
         ids.into_iter()
-            .map(|id| {
-                let webview = create_webview(window, id)?;
-                webview.hide()?;
-                Ok(webview)
-            })
+            .map(|id| create_webview(window, id))
             .collect()
     }
 
@@ -149,53 +170,91 @@ impl CourseViews {
         Ok(())
     }
 
-    fn register(&self, tab: Tab) {
-        let mut tabs = CONFIG.tabs.lock();
-        self.set_active(&mut tabs, tab.id);
-        tabs.items.push(tab);
+    fn notify_tabs(&self, window: &Window) {
+        if let Err(error) = window.emit_to("main", "course-tabs-changed", &self.tabs()) {
+            log::warn!("推送课程标签状态失败: {error}");
+        }
+    }
+
+    async fn new_tab(&self, window: &Window, tab: Tab) -> Result<Webview> {
+        let id = tab.id;
+        check_open(&CONFIG.tabs.lock(), id)?;
+        // Register before add_child can fire its first page-load callback.
+        self.runtimes.lock().insert(id, CourseRuntime::default());
+        let target = match mount_webview(window, id).await {
+            Ok(target) => target,
+            Err(error) => {
+                self.runtimes.lock().remove(&id);
+                return Err(error);
+            }
+        };
+        CONFIG.tabs.lock().items.push(tab);
+        self.notify_tabs(window);
+        Ok(target)
+    }
+
+    pub(crate) fn show_mask(&self, window: &Window) -> Result<VisibleMask<'_>> {
+        self.mask.show(window)
+    }
+
+    async fn select_view(&self, window: &Window, id: Uuid, target: &Webview) -> Result<()> {
+        let mask = self.show_mask(window)?;
+        transition(id, |phase| mask.play(phase), async {
+            target.set_layer(COURSE).await?;
+            target.show()?;
+            self.set_active(&mut CONFIG.tabs.lock(), id);
+            self.notify_tabs(window);
+            Ok(())
+        })
+        .await
     }
 
     pub async fn open(&self, window: &Window, tab: Tab) -> Result<()> {
         let _change = self.changes.lock().await;
         let id = tab.id;
-        check_open(&CONFIG.tabs.lock(), id)?;
-        // Register before add_child can fire its first page-load callback.
-        self.runtimes.lock().insert(id, CourseRuntime::default());
-        if let Err(error) = mount_webview(window, id).await {
+        let target = self.new_tab(window, tab).await?;
+        if let Err(error) = self.select_view(window, id, &target).await {
+            // A failed first selection would leave a hidden tab as a close successor.
+            window
+                .state::<Layers>()
+                .close(&target)
+                .await
+                .context("新标签激活失败，回收 WebView 失败")?;
+            CONFIG.tabs.lock().items.retain(|tab| tab.id != id);
             self.runtimes.lock().remove(&id);
+            self.notify_tabs(window);
             return Err(error);
         }
-        self.register(tab);
         Ok(())
     }
 
     pub async fn select(&self, window: &Window, id: Uuid) -> Result<()> {
         let _change = self.changes.lock().await;
         index(&CONFIG.tabs.lock(), id)?;
-        view(window, id)?.set_layer(COURSE).await?;
-        self.set_active(&mut CONFIG.tabs.lock(), id);
-        Ok(())
+        if self.is_active(id) {
+            return Ok(());
+        }
+        self.select_view(window, id, &view(window, id)?).await
     }
 
-    fn remove(&self, tabs: &mut TabsConfig, index: usize, next: Uuid) {
+    fn remove(&self, tabs: &mut TabsConfig, index: usize) {
         let removed = tabs.items.remove(index);
-        self.set_active(tabs, next);
         self.runtimes.lock().remove(&removed.id);
     }
 
     pub async fn close(&self, window: &Window, id: Uuid) -> Result<()> {
         let _change = self.changes.lock().await;
-        let (index, next, active) = {
+        let (index, next) = {
             let tabs = CONFIG.tabs.lock();
             let index = index(&tabs, id)?;
-            (index, after_close(&tabs, index)?, tabs.active)
+            (index, after_close(&tabs, index)?)
         };
         let webview = view(window, id)?;
-        window
-            .state::<Layers>()
-            .close(&webview, (id == active).then(|| label(next)))
-            .await?;
-        self.remove(&mut CONFIG.tabs.lock(), index, next);
+        if self.is_active(id) {
+            self.select_view(window, next, &view(window, next)?).await?;
+        }
+        window.state::<Layers>().close(&webview).await?;
+        self.remove(&mut CONFIG.tabs.lock(), index);
         Ok(())
     }
 }

@@ -3,6 +3,7 @@ use anyhow::anyhow;
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::{LogicalPosition, LogicalSize, Url, Webview, WebviewBuilder, WebviewUrl};
 
+mod course_mask;
 pub mod course_views;
 pub mod layer;
 

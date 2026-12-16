@@ -25,23 +25,17 @@ struct Confirmation {
 }
 
 async fn show_confirmation(
-    window: &Window,
-    mask_label: &str,
+    mask: &Webview,
     prompt: &Confirmation,
     page: Option<&mut tokio::sync::watch::Receiver<()>>,
 ) -> CommandsResult<Option<bool>> {
-    let mask = window
-        .get_webview(mask_label)
-        .ok_or_else(|| anyhow!("未找到遮罩 Webview: {mask_label}"))?;
+    let mask_label = mask.label();
     let (sender, receiver) = oneshot::channel();
     let listener = mask.once("confirmation-result", move |event| {
         let _ = sender.send(serde_json::from_str::<bool>(event.payload()));
     });
 
-    if let Err(error) = mask
-        .show()
-        .and_then(|_| mask.emit_to(mask_label, "confirmation-pop-up", prompt))
-    {
+    if let Err(error) = mask.emit_to(mask_label, "confirmation-pop-up", prompt) {
         mask.unlisten(listener);
         return Err(error.into());
     }
@@ -63,7 +57,6 @@ async fn show_confirmation(
             (true, receiver.await)
         }
     };
-    mask.hide()?;
     let choice = result
         .map_err(|_| anyhow!("确认弹窗未能返回结果"))?
         .map_err(anyhow::Error::from)?;
@@ -85,9 +78,13 @@ pub async fn confirm(
         let Ok(_active) = state.0.try_lock() else {
             return Ok(false);
         };
-        return Ok(show_confirmation(&window, "mask", &prompt, None)
-            .await?
-            .unwrap_or(false));
+        let mask = window
+            .get_webview("mask")
+            .ok_or_else(|| anyhow!("未找到主遮罩"))?;
+        mask.show()?;
+        let result = show_confirmation(&mask, &prompt, None).await;
+        mask.hide()?;
+        return Ok(result?.unwrap_or(false));
     }
     let id = course_id(webview.label()).ok_or_else(|| anyhow!("此 Webview 不能发起确认弹窗"))?;
     let Some(mut page) = views.register_prompt(id)? else {
@@ -107,9 +104,8 @@ pub async fn confirm(
         if !views.is_active(id) {
             continue;
         }
-        if let Some(choice) =
-            show_confirmation(&window, "chaoxing-mask", &prompt, Some(&mut page)).await?
-        {
+        let mask = views.show_mask(&window)?;
+        if let Some(choice) = show_confirmation(&mask.view, &prompt, Some(&mut page)).await? {
             return Ok(choice);
         }
     }

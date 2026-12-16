@@ -29,9 +29,9 @@ export const themes = {
     mode: "light",
   },
   marigold: {
-    brand: "#916900",
-    surface: "#f4f4f2",
-    surfaceLight: "#fafaf8",
+    brand: "#e5ad16",
+    surface: "#faf8f2",
+    surfaceLight: "#fffefa",
     mode: "light",
   },
   cornflower: {

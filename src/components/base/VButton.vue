@@ -120,16 +120,8 @@ const buttonStyle = computed(() => ({
 
 /* 预设风格 */
 .variant-brand {
-  --brand-color: var(--theme-brand);
   color: var(--theme-surface);
-  background: conic-gradient(
-    from 145deg at 50% 0%,
-    color-mix(in srgb, var(--brand-color), var(--theme-black) 25%) 0deg,
-    var(--brand-color) 160deg,
-    color-mix(in srgb, var(--brand-color), var(--theme-white) 75%) 180deg,
-    var(--brand-color) 200deg,
-    color-mix(in srgb, var(--brand-color), var(--theme-black) 25%) 360deg
-  );
+  background: var(--theme-button-gradient);
 }
 
 .variant-translucent {

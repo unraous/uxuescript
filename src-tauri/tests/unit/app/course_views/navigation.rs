@@ -96,7 +96,7 @@ fn history_follows_the_source_view_and_is_removed_on_close() {
         views.runtime(tabs.active).unwrap().history.back(),
         Some(home)
     );
-    views.remove(&mut tabs, 1, first);
+    views.remove(&mut tabs, 1);
     assert!(views.record(second, task).is_none());
     assert!(views.snapshot(&tabs).navigation.can_go_forward);
     assert!(!views.runtimes.lock().contains_key(&second));

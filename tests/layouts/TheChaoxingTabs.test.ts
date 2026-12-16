@@ -13,9 +13,11 @@ import {
 import { showError } from "@/services/errors";
 
 let notify: (event: { payload: [string, NavigationState] }) => void;
+let notifyTabs: (event: { payload: CourseTabs }) => void;
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: async (_name: string, handler: typeof notify) => {
-    notify = handler;
+  listen: async (name: string, handler: typeof notify & typeof notifyTabs) => {
+    if (name === "course-tabs-changed") notifyTabs = handler;
+    if (name === "navigation-update") notify = handler;
     return vi.fn();
   },
 }));
@@ -93,6 +95,53 @@ it("respects the backend limits and hides close on the last tab", async () => {
   expect(tabs.emitted("activeChange")).toEqual([["saved"]]);
   tabs.unmount();
 });
+
+it.each([
+  ["open", ".add", "3", "新标签页 1"],
+  ["select", '[title="学习通首页"]', "0", "学习通首页"],
+  ["close", '[aria-label="关闭高等数学"]', "2", "大学英语"],
+] as const)(
+  "focuses on %s before reveal finishes and emits once",
+  async (action, selector, active, name) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const tabs = mount(TheChaoxingTabs);
+    await flushPromises();
+    const snapshot = await commands.courseTabs();
+    let finish!: (result: CourseTabs) => void;
+    const pending = new Promise<CourseTabs>((resolve) => {
+      finish = resolve;
+    });
+    const opening = action === "open";
+    const command = commands[`${action}Tab`];
+    vi.mocked(command).mockReturnValueOnce(pending);
+    await tabs.get(selector).trigger("click");
+    await flushPromises();
+    expect(command).toHaveBeenCalledOnce();
+    if (opening) {
+      snapshot.items.push({ id: "3", name: "新标签页 1" });
+      notifyTabs({ payload: snapshot });
+      await nextTick();
+      expect(tabs.get('[title="新标签页 1"]').attributes("aria-pressed")).toBe(
+        "false",
+      );
+    }
+    expect(tabs.get(".active .name").text()).toBe("高等数学");
+    const selected = { ...snapshot, active };
+    notifyTabs({ payload: selected });
+    await nextTick();
+    expect(tabs.get(".active .name").text()).toBe(name);
+    expect(tabs.emitted("activeChange")).toEqual([["1"], [active]]);
+    finish(
+      action === "close"
+        ? { ...selected, items: selected.items.filter((tab) => tab.id !== "1") }
+        : selected,
+    );
+    await flushPromises();
+    expect(tabs.emitted("activeChange")).toEqual([["1"], [active]]);
+    expect(tabs.emitted("navigation")).toHaveLength(2);
+    tabs.unmount();
+  },
+);
 
 it("applies early page loads after selection and ignores late updates from the old tab", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
