@@ -9,6 +9,8 @@ const props = defineProps<{
   message: string;
   title?: string | null;
   readSeconds?: number | null;
+  confirmLabel?: string | null;
+  cancelLabel?: string | null;
 }>();
 const emit = defineEmits<{ finished: [choice: boolean] }>();
 const scaleFeedback = useScaleFeedback({ hoverScale: 1.25 });
@@ -149,7 +151,7 @@ onUnmounted(() => {
             @pointerdown="scaleFeedback.handlePointerDown"
             @pointerup="scaleFeedback.handlePointerUp"
           >
-            Yes
+            {{ confirmLabel ?? "Yes" }}
           </button>
         </div>
         <button
@@ -161,7 +163,7 @@ onUnmounted(() => {
           @pointerdown="scaleFeedback.handlePointerDown"
           @pointerup="scaleFeedback.handlePointerUp"
         >
-          No
+          {{ cancelLabel ?? "No" }}
         </button>
       </div>
     </section>

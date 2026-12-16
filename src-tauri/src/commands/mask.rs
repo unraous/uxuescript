@@ -15,6 +15,8 @@ pub struct Confirmations(Mutex<()>, Mutex<()>);
 pub struct ConfirmOptions {
     pub title: Option<String>,
     pub read_seconds: Option<u32>,
+    pub confirm_label: Option<String>,
+    pub cancel_label: Option<String>,
 }
 
 #[derive(Clone, Serialize)]

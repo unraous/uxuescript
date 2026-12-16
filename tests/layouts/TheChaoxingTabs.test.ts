@@ -28,6 +28,7 @@ vi.mock("@/services/cmds", () => ({
     courseTabs: vi.fn(),
     openTab: vi.fn(),
     closeTab: vi.fn(),
+    confirm: vi.fn(),
     selectTab: vi.fn(),
     renameTab: vi.fn(),
   },
@@ -52,6 +53,7 @@ beforeEach(() => {
     return Promise.resolve(structuredClone(state));
   }
   vi.mocked(commands.courseTabs).mockImplementation(snapshot);
+  vi.mocked(commands.confirm).mockResolvedValue(true);
   vi.mocked(commands.openTab).mockImplementation((name) => {
     state.active = String(serial++);
     state.items.push({ name, id: state.active });
@@ -93,6 +95,51 @@ it("respects the backend limits and hides close on the last tab", async () => {
   expect(tabs.get<HTMLButtonElement>(".add").element.disabled).toBe(true);
   expect(tabs.find('[aria-label="关闭课程"]').exists()).toBe(false);
   expect(tabs.emitted("activeChange")).toEqual([["saved"]]);
+  tabs.unmount();
+});
+
+it.each(["高等数学", "大学英语"])(
+  "keeps %s and the current selection when deletion is cancelled",
+  async (name) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const tabs = mount(TheChaoxingTabs);
+    await flushPromises();
+    vi.mocked(commands.confirm).mockResolvedValueOnce(false);
+    await tabs.get(`[aria-label="关闭${name}"]`).trigger("click");
+    await flushPromises();
+    expect(commands.confirm).toHaveBeenCalledWith(
+      expect.stringContaining(`「${name}」`),
+      {
+        title: "确认删除标签页？",
+        readSeconds: null,
+        confirmLabel: "确认删除",
+        cancelLabel: "取消",
+      },
+    );
+    expect(commands.closeTab).not.toHaveBeenCalled();
+    expect(tabs.emitted("activeChange")).toEqual([["1"]]);
+    expect(tabs.findAll(".tab-container")).toHaveLength(3);
+    tabs.unmount();
+  },
+);
+
+it("waits for confirmation before closing the named background tab", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const tabs = mount(TheChaoxingTabs);
+  await flushPromises();
+  let answer!: (choice: boolean) => void;
+  vi.mocked(commands.confirm).mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  await tabs.get('[aria-label="关闭大学英语"]').trigger("click");
+  await flushPromises();
+  expect(commands.closeTab).not.toHaveBeenCalled();
+  answer(true);
+  await flushPromises();
+  expect(commands.closeTab).toHaveBeenCalledWith("2");
+  expect(tabs.emitted("activeChange")).toEqual([["1"]]);
   tabs.unmount();
 });
 

@@ -124,8 +124,7 @@ const showConfirmation = ({
       component: Confirmation,
       props: {
         message,
-        title: options?.title,
-        readSeconds: options?.readSeconds,
+        ...options,
       },
       onFinished: (choice) => {
         removeLayer(id);

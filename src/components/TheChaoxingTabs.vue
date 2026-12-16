@@ -41,10 +41,11 @@ function applyTabs(next: CourseTabs) {
 
 // Keep focusout saves and the following click in order across IPC round trips.
 let pending = Promise.resolve();
-function update(action: () => Promise<CourseTabs>) {
+function update(action: () => Promise<CourseTabs | undefined>) {
   pending = pending.then(async () => {
     try {
-      applyTabs(await action());
+      const next = await action();
+      if (next) applyTabs(next);
     } catch (error) {
       await showError("更新标签页失败", error);
     }
@@ -69,7 +70,21 @@ function renameTab(id: string, name: string) {
 }
 
 function closeTab(id: string) {
-  update(() => commands.closeTab(id));
+  update(async () => {
+    // Earlier queued actions may have renamed or already removed the tab.
+    const tab = tabs.value.find((item) => item.id === id);
+    if (!tab || tabs.value.length === 1) return;
+    const confirmed = await commands.confirm(
+      `删除「${tab.name}」后，该标签页中正在运行的任务将停止，应用也将无法恢复该标签页的登录状态。`,
+      {
+        title: "确认删除标签页？",
+        readSeconds: null,
+        confirmLabel: "确认删除",
+        cancelLabel: "取消",
+      },
+    );
+    if (confirmed) return commands.closeTab(id);
+  });
 }
 
 const unlisteners: UnlistenFn[] = [];

@@ -48,6 +48,8 @@ export const commands = {
 	confirm: (message: string, options: {
 	title: string | null,
 	readSeconds: number | null,
+	confirmLabel: string | null,
+	cancelLabel: string | null,
 } | null) => __TAURI_INVOKE<boolean>("confirm", { message, options }),
 	/**  显示初始化时隐藏的主界面和超星 Webview；此命令不检查页面加载状态。 */
 	showContent: () => __TAURI_INVOKE<null>("show_content"),
@@ -128,6 +130,8 @@ export type ChapterProgressPayload = {
 export type ConfirmOptions = {
 	title: string | null,
 	readSeconds: number | null,
+	confirmLabel: string | null,
+	cancelLabel: string | null,
 };
 
 export type CourseMetadata = {
