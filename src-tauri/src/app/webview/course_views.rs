@@ -1,4 +1,5 @@
 mod navigation;
+mod profiles;
 mod runtime;
 mod tabs;
 
@@ -15,7 +16,7 @@ use crate::core::{
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 pub(crate) use runtime::CourseRuntime;
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Instant};
 pub use tabs::CourseTabs;
 use tabs::{after_close, check_open, index, startup_order};
 use tauri::{
@@ -38,40 +39,23 @@ pub fn is_course(label: &str) -> bool {
     course_id(label).is_some()
 }
 
-fn configure_profile(
-    _window: &Window,
-    builder: WebviewBuilder<tauri::Wry>,
-    id: Uuid,
-) -> Result<WebviewBuilder<tauri::Wry>> {
-    #[cfg(target_os = "macos")]
-    let builder = builder.data_store_identifier(*id.as_bytes());
-
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.data_directory(
-        _window
-            .path()
-            .app_local_data_dir()?
-            .join("webviews")
-            .join(id.to_string()),
-    );
-
-    Ok(builder)
-}
-
 fn create_webview(window: &Window, id: Uuid) -> Result<Webview> {
     let builder = WebviewBuilder::new(label(id), WebviewUrl::External(super::home_url()))
         .background_color((242, 244, 247).into())
         .devtools(true)
         .initialization_script(include_script!("webview-log.js"))
         .initialization_script_for_all_frames(include_script!("frame.js"))
-        .on_navigation(|url| {
-            log::debug!("检测到页面导航: {}", url);
-            classify(url) != Type::Unknown
+        .on_navigation(move |url| {
+            let kind = classify(url);
+            let allowed = kind != Type::Unknown;
+            let action = if allowed { "放行" } else { "拦截" };
+            log::debug!("[tabs] [{id}] 导航{action} | 类型={kind:?} | URL={url}");
+            allowed
         })
         .on_page_load(move |view, payload| load_on(view, payload, id))
         .background_throttling(BackgroundThrottlingPolicy::Disabled);
 
-    let builder = configure_profile(window, builder, id)?;
+    let builder = profiles::configure(window, builder, id)?;
     let (position, size) = super::course_bounds(super::logical_size(window)?);
     let webview = window.add_child(builder, position, size)?;
     if let Err(error) = webview.hide() {
@@ -105,13 +89,25 @@ async fn transition<F: Future<Output = Result<()>>>(
     play: impl Fn(&'static str) -> F,
     switch: impl Future<Output = Result<()>>,
 ) -> Result<()> {
+    let started = Instant::now();
     play("cover").await.context("课程切换入场失败")?;
+    let covered = Instant::now();
     let result = switch.await;
+    let switched = Instant::now();
     // Always uncover. A failed exit cannot undo an already committed selection.
     if let Err(error) = play("reveal").await {
-        log::warn!("课程 [{id}] 切换退场失败: {error:#}");
+        log::warn!("[tabs] [{id}] 遮罩退场失败: {error:#}");
     }
-    result
+    result?;
+    let finished = Instant::now();
+    log::debug!(
+        "[tabs] [{id}] 视图已切换 | 入场={} ms | 切换={} ms | 退场={} ms | 总计={} ms",
+        (covered - started).as_millis(),
+        (switched - covered).as_millis(),
+        (finished - switched).as_millis(),
+        (finished - started).as_millis()
+    );
+    Ok(())
 }
 
 pub struct CourseViews {
@@ -141,6 +137,11 @@ impl CourseViews {
 
     pub fn init(&self, window: &Window) -> Result<Vec<Webview>> {
         let ids = startup_order(&CONFIG.tabs.lock())?;
+        log::info!(
+            "[tabs] 准备恢复 {} 个账号，当前 UUID: {}",
+            ids.len(),
+            CONFIG.tabs.lock().active
+        );
         ids.into_iter()
             .map(|id| create_webview(window, id))
             .collect()

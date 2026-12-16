@@ -32,7 +32,6 @@ pub fn logical_size(window: &tauri::Window) -> tauri::Result<LogicalSize<f64>> {
 }
 
 pub fn init_on(window: &tauri::Window, label: &str) -> Result<Webview, Box<dyn std::error::Error>> {
-    log::debug!("开始初始化Webview [{}]", label);
     let logical_size = logical_size(window)?;
 
     let (builder, position, size) = match label {
@@ -65,8 +64,7 @@ pub fn init_on(window: &tauri::Window, label: &str) -> Result<Webview, Box<dyn s
     };
 
     log::debug!(
-        "Webview [{}] 初始化参数 - 位置: ({}, {}), 大小: ({}x{})",
-        label,
+        "[{label}] 创建 WebView | 位置=({:.1}, {:.1}) | 尺寸={:.1}×{:.1}",
         position.x,
         position.y,
         size.width,

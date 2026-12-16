@@ -3,57 +3,68 @@ use super::webview;
 #[cfg(windows)]
 mod fullscreen;
 
-use crate::config::CONFIG;
-
 use anyhow::Result;
 use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{
     Emitter, Listener, LogicalPosition, LogicalSize, Manager, PhysicalSize, WindowBuilder,
     WindowEvent, image::Image, webview::Webview, window::Window,
 };
 
-/// 执行窗口关闭前的应用状态刷新与持久化收尾工作
-async fn flush_app_state() {
-    if let Err(e) = CONFIG.save() {
-        log::error!("保存配置失败: {}", e);
-    } else {
-        log::debug!("配置成功保存");
+#[derive(Clone, Copy, Debug)]
+pub enum ExitReason {
+    Close,
+    Update,
+}
+
+async fn flush_app_state(window: &Window, reason: ExitReason) {
+    let views = window.state::<webview::course_views::CourseViews>();
+    if let Err(error) = views
+        .save_on_exit(window, matches!(reason, ExitReason::Close))
+        .await
+    {
+        log::error!("退出时保存配置或清理账号存储失败: {error:#}");
     }
 }
 
 /// 触发前端遮罩层退场动画与事件通知
 async fn notify_exit_animation(window: &Window) {
     if let Some(mask) = window.get_webview("mask") {
-        log::debug!("执行关闭动画并关闭窗口");
-        mask.show().ok();
+        if let Err(error) = mask.show() {
+            log::error!("显示退出遮罩失败: {error}");
+        }
         if let Err(e) = mask.emit_to("mask", "close-event", &()) {
             log::error!("发送关闭动画事件失败: {}", e);
         }
-        log::debug!("关闭动画触发完毕");
     } else {
         log::error!("未找到遮罩Webview，无法执行关闭动画");
     }
 }
 
 /// Run the same exit animation and state flush before an updater exits the process directly.
-pub async fn prepare_exit(window: &Window) {
+pub async fn prepare_exit(window: &Window, reason: ExitReason) {
+    let started = Instant::now();
     tokio::join!(
         tokio::time::sleep(Duration::from_millis(750)),
         notify_exit_animation(window),
-        flush_app_state(),
+        flush_app_state(window, reason),
+    );
+    log::info!(
+        "退出收尾结束，原因 {reason:?}，耗时 {} ms",
+        started.elapsed().as_millis()
     );
 }
 
 async fn close(window: Window) {
-    log::debug!("执行程序收尾工作，即将关闭应用");
-    prepare_exit(&window).await;
-    window.destroy().ok();
+    prepare_exit(&window, ExitReason::Close).await;
+    if let Err(error) = window.destroy() {
+        log::error!("销毁主窗口失败: {error}");
+    }
 }
 
 fn resize(webview: &Webview, size: LogicalSize<f64>) -> Result<()> {
@@ -80,7 +91,7 @@ fn resize_webviews(window: &Window, size: PhysicalSize<u32>) -> Result<()> {
 
 /// 负责在接收到关闭请求时阻止默认销毁的窗口事件处理。
 pub fn listener(window: &tauri::Window, event: &tauri::WindowEvent) {
-    log::debug!("监听到窗口事件: {:?}", event);
+    log::trace!("监听到窗口事件: {:?}", event);
     match event {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
@@ -88,7 +99,6 @@ pub fn listener(window: &tauri::Window, event: &tauri::WindowEvent) {
         }
         WindowEvent::Destroyed => {
             window.state::<webview::layer::Layers>().remove(window);
-            log::debug!("主程序窗口已销毁，应用已关闭");
         }
         WindowEvent::Resized(physical_size) => {
             if let Err(e) = resize_webviews(window, *physical_size) {
@@ -102,7 +112,6 @@ pub fn listener(window: &tauri::Window, event: &tauri::WindowEvent) {
 /// 调试构建优先选取 1920×1080 显示器，否则使用枚举到的第一块显示器。
 fn select_monitor_from(monitors: &[tauri::Monitor]) -> &tauri::Monitor {
     if cfg!(debug_assertions) {
-        log::debug!("开始检测1080p屏幕");
         monitors
             .iter()
             .find(|m| {
@@ -124,7 +133,15 @@ fn select_monitor_from(monitors: &[tauri::Monitor]) -> &tauri::Monitor {
  * `std::result::Result<(), Box<dyn std::error::Error>>` to prevent public API signature coupling with third-party error crates.
  */
 pub fn init(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error::Error>> {
-    log::debug!("开始初始化应用窗口");
+    log::info!(
+        "启动 uXueScript {}，平台 {}，日志级别 {}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        crate::config::CONFIG.log_level
+    );
+    if let Some(warning) = &crate::config::CONFIG.load_warning {
+        log::warn!("{warning}，本次使用默认配置，暂停保存和账号存储清理");
+    }
     #[cfg(windows)]
     app.wry_plugin(fullscreen::Fullscreen);
 
@@ -178,8 +195,6 @@ pub fn init(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error:
             log::error!("启动开屏动画失败: {error}");
         }
     });
-
-    log::info!("初始化应用窗口成功");
 
     Ok(())
 }

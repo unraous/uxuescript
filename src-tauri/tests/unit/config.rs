@@ -222,3 +222,31 @@ fn upgrades_and_round_trips_ordered_tabs_and_selection() {
     let restored = Config::parse(&saved).unwrap();
     assert_eq!(restored.tabs.into_inner(), expected);
 }
+
+#[test]
+fn distinguishes_missing_config_from_read_and_parse_failures_without_logging_contents() {
+    let path = std::env::temp_dir().join(format!("uxs-config-{}", uuid::Uuid::new_v4()));
+    let load = || {
+        let mut config = Config::default();
+        config.paths.files.insert("config".into(), path.clone());
+        Config::load_from(config)
+    };
+    let first = load();
+    assert!(first.load_warning.is_none());
+    first.save().unwrap();
+    assert!(path.exists());
+    std::fs::write(&path, [0xff]).unwrap();
+    assert!(load().load_warning.unwrap().contains("读取"));
+    std::fs::write(&path, "secret = 'private value").unwrap();
+    let config = load();
+    let warning = config.load_warning.as_deref().unwrap();
+    assert!(warning.contains("解析"));
+    assert!(!warning.contains("private value"));
+    assert!(config.save().is_err());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "secret = 'private value"
+    );
+    assert!(!toml::to_string(&config).unwrap().contains("load_warning"));
+    std::fs::remove_file(path).unwrap();
+}

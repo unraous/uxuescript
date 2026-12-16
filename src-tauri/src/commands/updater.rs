@@ -10,7 +10,7 @@ use tokio::{
     task::{AbortHandle, JoinHandle},
 };
 
-use crate::app::window::prepare_exit;
+use crate::app::window::{ExitReason, prepare_exit};
 use crate::commands::CommandsResult;
 
 #[derive(Default)]
@@ -49,6 +49,7 @@ pub fn is_msi_install(app: tauri::AppHandle) -> Option<bool> {
 /// 检查更新并将 updater 资源 ID 显式交给前端后续下载或释放。
 #[uxs_commands::command]
 pub async fn check_update(webview: Webview) -> CommandsResult<Option<UpdateInfo>> {
+    let started = std::time::Instant::now();
     let update = webview
         .updater_builder()
         .build()
@@ -57,6 +58,11 @@ pub async fn check_update(webview: Webview) -> CommandsResult<Option<UpdateInfo>
         .await
         .map_err(|error| anyhow!(error.to_string()))?;
 
+    log::debug!(
+        "[updater] 检查更新耗时 {} ms，发现更新: {}",
+        started.elapsed().as_millis(),
+        update.is_some()
+    );
     Ok(update.map(|update| {
         let version = update.version.clone();
         let body = update.body.clone();
@@ -113,26 +119,45 @@ pub async fn download_update(
 
     let download_window = window.clone();
     let task = tokio::spawn(async move {
+        let started = std::time::Instant::now();
         let mut downloaded = 0_u64;
+        let mut progress_error_logged = false;
         let bytes = update
             .download(
                 |chunk_length, total| {
                     downloaded += chunk_length as u64;
-                    let _ = download_window.emit_to(
+                    if let Err(error) = download_window.emit_to(
                         "mask",
                         "update-download-progress",
                         serde_json::json!({ "downloaded": downloaded, "total": total }),
-                    );
+                    ) {
+                        if !progress_error_logged {
+                            log::warn!("[updater] 资源 {rid} 下载进度通知失败: {error}");
+                            progress_error_logged = true;
+                        }
+                    }
                 },
                 || {},
             )
             .await
+            .inspect_err(|_| {
+                log::error!("[updater] 资源 {rid} 下载或校验失败，已接收 {downloaded} 字节")
+            })
             .map_err(|error| anyhow!(error.to_string()))?;
 
+        log::info!(
+            "[updater] 版本 {} 下载及校验完成，资源 {rid}，{} 字节，耗时 {} ms",
+            update.version,
+            bytes.len(),
+            started.elapsed().as_millis()
+        );
         task_downloads.lock().await.take();
-        prepare_exit(&download_window).await;
+        prepare_exit(&download_window, ExitReason::Update).await;
         if let Err(error) = update.install(&bytes) {
-            let _ = download_window.emit_to("mask", "close-cancelled", ());
+            log::error!("[updater] 资源 {rid} 安装失败");
+            if let Err(notify) = download_window.emit_to("mask", "close-cancelled", ()) {
+                log::warn!("[updater] 恢复退出界面失败: {notify}");
+            }
             return Err(anyhow!(error.to_string()));
         }
         Ok(())
@@ -141,9 +166,21 @@ pub async fn download_update(
     drop(active);
 
     match finish_download(task, &downloads).await {
-        Ok(installed) => Ok(installed),
+        Ok(installed) => {
+            log::info!(
+                "[updater] 资源 {rid} {}",
+                if installed {
+                    "安装调用成功"
+                } else {
+                    "下载已取消"
+                }
+            );
+            Ok(installed)
+        }
         Err(error) => {
-            let _ = window.emit_to("mask", "update-download-failed", ());
+            if let Err(notify) = window.emit_to("mask", "update-download-failed", ()) {
+                log::warn!("[updater] 通知遮罩结束下载失败: {notify}");
+            }
             Err(error.into())
         }
     }

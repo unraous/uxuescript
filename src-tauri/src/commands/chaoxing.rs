@@ -21,9 +21,20 @@ pub async fn load_course_cover(url: String) -> CommandsResult<String> {
 /// 用固定简答题检查当前 API 和模型，成功返回 ok，失败返回具体错误字符串。
 #[uxs_commands::command]
 pub async fn healthy() -> CommandsResult<String> {
+    let started = std::time::Instant::now();
     quiz::check_model()
         .await
+        .inspect_err(|_| {
+            log::warn!(
+                "模型连接测试失败，耗时 {} ms",
+                started.elapsed().as_millis()
+            )
+        })
         .map_err(|error| anyhow::anyhow!("{error:#}"))?;
+    log::info!(
+        "模型连接测试成功，耗时 {} ms",
+        started.elapsed().as_millis()
+    );
     Ok("ok".to_owned())
 }
 
@@ -36,13 +47,18 @@ pub async fn solve_questions(
     payload: Folio,
     allow_partial: bool,
 ) -> CommandsResult<Vec<AnswerItem>> {
+    let started = std::time::Instant::now();
     match quiz::solve(payload, allow_partial).await {
         Ok(answers) => {
-            log::info!("solve_questions 答题成功，获得答案数量: {}", answers.len());
+            log::info!(
+                "求解返回 {} 条答案，耗时 {} ms",
+                answers.len(),
+                started.elapsed().as_millis()
+            );
             Ok(answers)
         }
         Err(e) => {
-            log::error!("solve_questions 答题失败，详细原因: {:?}", e);
+            log::error!("求解失败，耗时 {} ms: {e:#}", started.elapsed().as_millis());
             Err(e.into())
         }
     }
@@ -73,7 +89,11 @@ pub fn query_course_meta(
 
 #[uxs_commands::command(webview = "chaoxing")]
 pub fn course_automation(webview: Webview, views: State<CourseViews>) -> CommandsResult<bool> {
-    Ok(views.webview_runtime(&webview)?.task.resume_course())
+    let resume = views.webview_runtime(&webview)?.task.resume_course();
+    if resume {
+        log::debug!("[{}] 已恢复上次课程任务", webview.label());
+    }
+    Ok(resume)
 }
 
 #[uxs_commands::command]
@@ -89,7 +109,22 @@ pub fn send_status(
     status: CourseStatus,
 ) -> CommandsResult<()> {
     let id = course_id(webview.label()).context("请求来源不是课程标签")?;
-    log::debug!("接收到来自 [{id}] 的章节完成状态: {status:?}");
+    match &status {
+        CourseStatus::Waiting(_) => log::trace!("[tabs] [{id}] 等待课程开始"),
+        CourseStatus::Start(_) => log::info!("[tabs] [{id}] 课程任务开始"),
+        CourseStatus::Chapter(p) => log::debug!(
+            "[tabs] [{id}] 章节索引 {}，已完成 {}/{}",
+            p.index,
+            p.completed,
+            p.total
+        ),
+        CourseStatus::Tab(p) => {
+            log::trace!("[tabs] [{id}] 章节页索引 {}，共 {} 页", p.index, p.total)
+        }
+        CourseStatus::Task(p) => log::trace!("[tabs] [{id}] 任务点索引 {}", p.index),
+        CourseStatus::Cancel(_) => log::info!("[tabs] [{id}] 课程任务取消"),
+        CourseStatus::Finish(_) => log::info!("[tabs] [{id}] 课程任务完成"),
+    }
     views.runtime(id)?.apply_status(status);
     if views.is_active(id) {
         webview.emit_to("main", "status-update", ())?;

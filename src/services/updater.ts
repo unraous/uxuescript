@@ -21,11 +21,15 @@ export async function checkForUpdates(currentVersion: string) {
       `发现新版本 v${update.version}（当前版本 v${currentVersion}），${manualDownload ? "前往下载页面吗？" : "现在下载安装吗？"}${update.body ? `\n\n${update.body}` : ""}`,
       null,
     );
-    if (!accepted) return;
+    if (!accepted) {
+      console.info("[updater] 用户取消更新");
+      return;
+    }
     acceptedUpdate = true;
 
     if (manualDownload) {
       await openUrl(config.updater.release_url);
+      console.info("[updater] 已打开手动下载页面");
       return;
     }
 

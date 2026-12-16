@@ -15,16 +15,14 @@ pub async fn open_tab(
     views: State<'_, CourseViews>,
     name: String,
 ) -> CommandsResult<CourseTabs> {
+    let id = Uuid::new_v4();
     views
-        .open(
-            &window,
-            Tab {
-                id: Uuid::new_v4(),
-                name,
-            },
-        )
-        .await?;
-    Ok(views.tabs())
+        .open(&window, Tab { id, name })
+        .await
+        .inspect_err(|error| log::error!("[tabs] [{id}] 新建失败: {error:#}"))?;
+    let tabs = views.tabs();
+    log::info!("[tabs] [{id}] 已新建，当前共 {} 个账号", tabs.items.len());
+    Ok(tabs)
 }
 
 #[uxs_commands::command]
@@ -33,7 +31,10 @@ pub async fn select_tab(
     views: State<'_, CourseViews>,
     id: Uuid,
 ) -> CommandsResult<CourseTabs> {
-    views.select(&window, id).await?;
+    views
+        .select(&window, id)
+        .await
+        .inspect_err(|error| log::error!("[tabs] [{id}] 切换失败: {error:#}"))?;
     Ok(views.tabs())
 }
 
@@ -43,8 +44,17 @@ pub async fn close_tab(
     views: State<'_, CourseViews>,
     id: Uuid,
 ) -> CommandsResult<CourseTabs> {
-    views.close(&window, id).await?;
-    Ok(views.tabs())
+    views
+        .close(&window, id)
+        .await
+        .inspect_err(|error| log::error!("[tabs] [{id}] 关闭失败: {error:#}"))?;
+    let tabs = views.tabs();
+    log::info!(
+        "[tabs] [{id}] 已关闭，剩余 {} 个账号，当前 UUID: {}",
+        tabs.items.len(),
+        tabs.active
+    );
+    Ok(tabs)
 }
 
 #[uxs_commands::command]

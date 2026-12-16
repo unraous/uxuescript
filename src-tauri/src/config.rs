@@ -20,6 +20,9 @@ use std::sync::LazyLock;
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(default)]
 pub struct Config {
+    // The log plugin reads CONFIG before it can report startup failures.
+    #[serde(skip)]
+    pub(crate) load_warning: Option<String>,
     pub version: String,
     pub tabs: Mutex<TabsConfig>,
     pub log_level: log::LevelFilter,
@@ -33,6 +36,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            load_warning: None,
             version: env!("CARGO_PKG_VERSION").into(),
             tabs: Mutex::default(),
             log_level: if cfg!(debug_assertions) {
@@ -81,14 +85,29 @@ impl Config {
         Ok(config)
     }
 
-    // 此处日志系统尚未初始化完成，读取配置文件失败时将直接降级回退至默认配置。
+    fn load_from(mut default: Self) -> Self {
+        let warning = match std::fs::read_to_string(&default.paths.files["config"]) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return default,
+            Err(error) => format!("读取 config.toml 失败: {error}"),
+            Ok(content) => match Self::parse(&content) {
+                Ok(config) => return config,
+                // A TOML error's Display can include the source line and credentials.
+                Err(_) => "解析 config.toml 失败，请检查 TOML 格式和配置字段".to_owned(),
+            },
+        };
+        default.load_warning = Some(warning);
+        default
+    }
+
     fn load() -> Self {
-        let config = Self::default();
-        Self::parse(&std::fs::read_to_string(&config.paths.files["config"]).unwrap_or_default())
-            .unwrap_or(config)
+        Self::load_from(Self::default())
     }
 
     pub fn save(&self) -> Result<()> {
+        // A fallback account list cannot authorize deletion of the original profiles.
+        if let Some(warning) = &self.load_warning {
+            anyhow::bail!("{warning}，本次运行暂停保存，请修复配置后重启");
+        }
         std::fs::write(&self.paths.files["config"], toml::to_string_pretty(&self)?)?;
         log::info!("配置已保存到 {}", self.paths.files["config"].display());
         Ok(())

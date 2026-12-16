@@ -62,6 +62,11 @@ async fn show_confirmation(
     let choice = result
         .map_err(|_| anyhow!("确认弹窗未能返回结果"))?
         .map_err(anyhow::Error::from)?;
+    if dismissed {
+        log::debug!("[{mask_label}] 页面或账号切换，收起确认弹窗");
+    } else {
+        log::debug!("[{mask_label}] 确认弹窗已响应");
+    }
     Ok((!dismissed).then_some(choice))
 }
 
@@ -78,6 +83,7 @@ pub async fn confirm(
     let prompt = Confirmation { message, options };
     if webview.label() == "main" {
         let Ok(_active) = state.0.try_lock() else {
+            log::warn!("[mask] 已有主界面确认弹窗，本次请求返回取消");
             return Ok(false);
         };
         let mask = window
@@ -90,6 +96,7 @@ pub async fn confirm(
     }
     let id = course_id(webview.label()).ok_or_else(|| anyhow!("此 Webview 不能发起确认弹窗"))?;
     let Some(mut page) = views.register_prompt(id)? else {
+        log::debug!("[tabs] [{id}] 忽略重复课程确认请求");
         return Ok(false);
     };
     loop {
@@ -141,7 +148,9 @@ pub fn hide_mask(window: Window, notify_startup: bool) -> CommandsResult<()> {
             }
         });
         if let Err(error) = result {
-            log::error!("隐藏遮罩失败: {error}");
+            log::error!("隐藏遮罩或发送开屏结束通知失败: {error}");
+        } else if notify_startup {
+            log::info!("开屏结束，已通知主界面");
         }
     });
     Ok(())

@@ -1,7 +1,7 @@
 use crate::config::CONFIG;
 
 use chrono::Local;
-use tauri::{plugin::TauriPlugin, Wry};
+use tauri::{Wry, plugin::TauriPlugin};
 use tauri_plugin_log::{Target, TargetKind};
 
 /// 构造统一的 Rust 与 WebView 日志插件。
@@ -18,7 +18,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .format(|out, message, record| {
             out.finish(format_args!(
                 "[{} {} {}] {}",
-                Local::now().format("%Y-%m-%d %H:%M:%S"),
+                Local::now().format("%Y-%m-%d %H:%M:%S%.3f"),
                 record.level(),
                 record.target(),
                 message

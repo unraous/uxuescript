@@ -23,10 +23,24 @@ const forwardConsole = (method: ConsoleMethod, logger: Logger, label: string) =>
 	};
 };
 
+// Rejection values may contain request bodies. Record the error class and
+// source location without forwarding the rejected object or URL parameters.
+function errorKind(value: unknown) {
+	return value instanceof Error ? value.name : typeof value;
+}
+
 export const installConsoleLogger = (label: string) => {
 	forwardConsole("log", trace, label);
 	forwardConsole("debug", debug, label);
 	forwardConsole("info", info, label);
 	forwardConsole("warn", warn, label);
 	forwardConsole("error", error, label);
+
+	window.addEventListener("error", (event) => {
+		const file = event.filename.split(/[?#]/, 1)[0].split("/").pop() || "unknown";
+		console.error(`未捕获异常 ${errorKind(event.error)} (${file}:${event.lineno}:${event.colno})`);
+	});
+	window.addEventListener("unhandledrejection", (event) => {
+		console.error(`未处理的 Promise 拒绝 (${errorKind(event.reason)})`);
+	});
 };

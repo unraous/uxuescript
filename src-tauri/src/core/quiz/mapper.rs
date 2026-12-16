@@ -89,11 +89,8 @@ fn decrypt_entries(entries: &mut [Entry], font_map: &HashMap<char, char>) {
 
 pub fn decrypt(mut payload: Folio) -> Folio {
     if let Some(font_data) = payload.font.take() {
-        log::info!("检测到加密字体，正在使用哈希字典解密...");
         let font_map = font_map(&font_data);
         decrypt_entries(&mut payload.entries, &font_map);
-    } else {
-        log::info!("未检测到加密字体，跳过解密步骤");
     }
     payload
 }

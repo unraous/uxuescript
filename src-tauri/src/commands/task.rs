@@ -84,6 +84,7 @@ pub fn navigate_to_task(
         state.exam = None;
     }
     if let Err(error) = webview.navigate(url) {
+        log::warn!("[{}] 跳转任务页失败，撤销返回记录", webview.label());
         views.webview_runtime(&webview)?.task.return_trip = None;
         return Err(error.into());
     }
@@ -109,6 +110,7 @@ pub fn return_from_task(webview: Webview, views: State<CourseViews>) -> Commands
         state.resume = false;
         state.completed_task = None;
         state.return_trip = Some((url, task_url));
+        log::warn!("[{}] 返回课程失败，已恢复任务状态", webview.label());
         return Err(error.into());
     }
     Ok(())

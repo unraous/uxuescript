@@ -7,23 +7,20 @@ use crate::config::{CONFIG, llm::LLMProvider};
 /// 获取当前可用的全部大语言模型提供商列表。
 #[uxs_commands::command]
 pub fn providers() -> Vec<LLMProvider> {
-    log::debug!("正在获取可用 AI Provider 列表...");
     let mut providers: Vec<LLMProvider> = CONFIG.llm.providers.lock().values().cloned().collect();
     providers.sort_by(|left, right| {
         left.is_custom
             .cmp(&right.is_custom)
             .then_with(|| left.name.cmp(&right.name))
     });
-    log::info!("成功获取 AI Provider 列表: {:?}", providers);
+    log::trace!("已读取 {} 个 AI Provider", providers.len());
     providers
 }
 
 /// 获取当前选中的大语言模型提供商。
 #[uxs_commands::command]
 pub fn current_provider() -> String {
-    let provider = CONFIG.llm.active_provider.lock().clone();
-    log::debug!("正在获取当前 AI Provider: {}", provider);
-    provider
+    CONFIG.llm.active_provider.lock().clone()
 }
 
 fn find_provider_id(
@@ -94,7 +91,6 @@ pub fn remove_provider(name: String) -> CommandsResult<()> {
 /// 将当前大语言模型提供商切换为指定提供商。
 #[uxs_commands::command]
 pub fn switch_provider(name: String) -> CommandsResult<()> {
-    log::debug!("正在切换 AI Provider 到 [{}]", name);
     let providers = CONFIG.llm.providers.lock();
     if let Some(provider_id) = find_provider_id(&providers, &name) {
         *CONFIG.llm.active_provider.lock() = provider_id.clone();
@@ -137,7 +133,6 @@ pub fn switch_model(index: u32) {
 /// 设置当前大语言模型提供商的 API 密钥。
 #[uxs_commands::command]
 pub fn set_key(key: String) -> CommandsResult<()> {
-    log::debug!("正在设置 API 密钥...");
     let active_id = CONFIG.llm.active_provider.lock();
     let mut providers = CONFIG.llm.providers.lock();
     if let Some(p) = providers.get_mut(&*active_id) {
@@ -146,7 +141,12 @@ pub fn set_key(key: String) -> CommandsResult<()> {
         } else {
             Some(crate::config::llm::ApiKey::new(key)?)
         };
+        log::info!(
+            "已更新当前提供商的 API 密钥配置，已配置: {}",
+            p.api_key.is_some()
+        );
+    } else {
+        log::warn!("当前提供商不存在，未更新 API 密钥配置");
     }
-    log::info!("成功设置 API 密钥");
     Ok(())
 }

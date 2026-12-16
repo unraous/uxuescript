@@ -35,25 +35,37 @@ pub fn load_on(webview: tauri::Webview, payload: tauri::webview::PageLoadPayload
         return;
     }
     if let tauri::webview::PageLoadEvent::Finished = payload.event() {
-        let Some(navigation) = views.record(id, payload.url().clone()) else {
+        let url = payload.url();
+        let Some(navigation) = views.record(id, url.clone()) else {
+            log::debug!("[tabs] [{id}] 视图已关闭，忽略加载回调 | URL={url}");
             return;
         };
-        let url_type = classify(payload.url());
-        log::debug!("URL \"{}\" 加载完成, 类别: {:?}", payload.url(), url_type);
-        if views.is_active(id) {
+        let url_type = classify(url);
+        let active = views.is_active(id);
+        if active {
             if let Err(error) = webview.emit_to("main", "navigation-update", (id, navigation)) {
                 log::error!("[tabs] [{id}] 导航状态推送失败: {error}");
             }
-            webview.emit_to("main", "status-update", ()).ok();
+            if let Err(error) = webview.emit_to("main", "status-update", ()) {
+                log::warn!("[tabs] [{id}] 课程状态刷新通知失败: {error}");
+            }
         }
 
-        if let Some(script) = obtain(url_type) {
-            log::debug!("正在注入脚本到Webview \"{}\"...", webview.label());
-            if let Err(e) = webview.eval(script) {
-                log::error!("Webview \"{}\" 脚本注入失败: {}", webview.label(), e);
+        let state = if active { "前台" } else { "后台" };
+        let injection = match obtain(url_type).map(|script| webview.eval(script)) {
+            Some(Ok(())) => "已提交",
+            Some(Err(error)) => {
+                log::error!(
+                    "[tabs] [{id}] {state}加载完成 | 类型={url_type:?} | 注入失败: {error}"
+                );
+                log::debug!("[tabs] [{id}] 注入失败页面 | URL={url}");
+                return;
             }
-        } else {
-            log::debug!("当前URL不需要注入脚本, 跳过注入");
-        }
+            None if url_type == Type::Other => "未匹配页面规则",
+            None => "无专用脚本",
+        };
+        log::debug!(
+            "[tabs] [{id}] {state}加载完成 | 类型={url_type:?} | 注入={injection} | URL={url}"
+        );
     }
 }
