@@ -95,20 +95,17 @@ export function useTabCurtain(
     const active = selected();
     const { widthsAt, positionAt } = createTabLayout(size, active);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const animate = mounted && !reduced.matches;
-    mounted = true;
 
-    // Snapshot the last frame by element identity, including interrupted exits.
     let nextIndex = 0;
     const items = Array.from(
       container.querySelectorAll<HTMLElement>(".tab-container"),
       (element) => ({
         element,
-        start: current.get(element) ?? 0,
+        start: 0,
         index: leaving.has(element) ? -1 : nextIndex++,
       }),
     );
-    const marker = { position: active, progress: animate ? 0 : 1 };
+    const marker = { position: active, progress: 1 };
 
     function render() {
       const widths = widthsAt(marker.position);
@@ -124,19 +121,32 @@ export function useTabCurtain(
       }
     }
 
-    render();
-    if (animate) {
-      const resize = gsap.to(marker, {
+    let resize: gsap.core.Tween | undefined;
+
+    function transitionTo(position: number) {
+      resize?.kill();
+      // Continue from the visible frame even if the last transition was interrupted.
+      for (const item of items) item.start = current.get(item.element) ?? 0;
+      marker.position = position;
+      marker.progress = reduced.matches ? 1 : 0;
+      render();
+      if (reduced.matches) {
+        finishLeaves();
+        return;
+      }
+      resize = gsap.to(marker, {
         progress: 1,
         duration: 0.24,
         ease: "power2.out",
         onUpdate: render,
         onComplete: finishLeaves,
       });
-      cleanup(() => resize.kill());
-    } else {
-      finishLeaves();
     }
+
+    if (mounted) transitionTo(active);
+    else render();
+    mounted = true;
+    cleanup(() => resize?.kill());
     if (size * fullWidth <= 100) return;
 
     const move = gsap.quickTo(marker, "position", {
@@ -145,13 +155,20 @@ export function useTabCurtain(
       onUpdate: render,
     });
 
+    let returning = false;
+
     function aim(target: number) {
+      if (returning) {
+        returning = false;
+        transitionTo(target);
+        return;
+      }
       if (reduced.matches) {
         move.tween.pause();
         marker.position = target;
         render();
       } else {
-        move(target);
+        move(target, marker.position);
       }
     }
 
@@ -167,7 +184,10 @@ export function useTabCurtain(
     }
 
     function reset() {
-      aim(active);
+      // Retract the expansion in place instead of sweeping across other tabs.
+      move.tween.pause();
+      returning = true;
+      transitionTo(active);
     }
 
     container.addEventListener("pointermove", point);

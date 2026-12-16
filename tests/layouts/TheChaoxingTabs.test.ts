@@ -195,3 +195,45 @@ it("resizes the whole strip from the visible frame when adding during a close", 
   expect(widths()[0]).toBe(18);
   tabs.unmount();
 });
+
+it("retracts in place and resumes from the visible widths on re-entry", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const quickTo = vi.spyOn(gsap, "quickTo");
+  const tabs = mount(TheChaoxingTabs);
+  for (let i = 3; i < 10; i++) await tabs.get(".add").trigger("click");
+  advanceLayout(1);
+  const strip = tabs.get<HTMLElement>(".strip").element;
+  vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 1000, 30),
+  );
+  const widths = () =>
+    tabs
+      .findAll<HTMLElement>(".tab-container")
+      .map((tab) =>
+        parseFloat(tab.element.style.getPropertyValue("--tab-width")),
+      );
+  const rest = widths();
+  strip.dispatchEvent(new PointerEvent("pointermove", { clientX: 10 }));
+  const { tween } = quickTo.mock.results[quickTo.mock.results.length - 1].value;
+  tween.progress(1);
+  const expanded = widths();
+  expect(expanded[0]).toBe(18);
+  strip.dispatchEvent(new PointerEvent("pointerleave"));
+  expect(widths()).toEqual(expanded);
+  for (const progress of [0.1, 0.25, 0.5]) {
+    advanceLayout(progress);
+    widths().forEach((width, i) => {
+      expect(width).toBeGreaterThanOrEqual(Math.min(rest[i], expanded[i]));
+      expect(width).toBeLessThanOrEqual(Math.max(rest[i], expanded[i]));
+    });
+  }
+  const halfway = widths();
+  strip.dispatchEvent(new PointerEvent("pointermove", { clientX: 500 }));
+  expect(widths()).toEqual(halfway);
+  advanceLayout(1);
+  strip.dispatchEvent(new PointerEvent("pointerleave"));
+  advanceLayout(1);
+  expect(widths()).toEqual(rest);
+  tabs.unmount();
+  quickTo.mockRestore();
+});
