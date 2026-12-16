@@ -35,10 +35,10 @@ impl Drop for VisibleMask<'_> {
     fn drop(&mut self) {
         let mut owners = self.owners.lock();
         *owners -= 1;
-        if *owners == 0 {
-            if let Err(error) = self.view.hide() {
-                log::error!("隐藏课程遮罩失败: {error}");
-            }
+        if *owners == 0
+            && let Err(error) = self.view.hide()
+        {
+            log::error!("隐藏课程遮罩失败: {error}");
         }
     }
 }
@@ -64,10 +64,10 @@ impl VisibleMask<'_> {
 
     pub(super) async fn play(&self, phase: &str) -> Result<()> {
         let result = self.animate(phase).await;
-        if result.is_err() {
-            if let Err(error) = self.view.emit_to(LABEL, "tab-transition", ("reset", "")) {
-                log::error!("重置课程遮罩失败: {error}");
-            }
+        if result.is_err()
+            && let Err(error) = self.view.emit_to(LABEL, "tab-transition", ("reset", ""))
+        {
+            log::error!("重置课程遮罩失败: {error}");
         }
         result
     }

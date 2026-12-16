@@ -130,11 +130,10 @@ pub async fn download_update(
                         "mask",
                         "update-download-progress",
                         serde_json::json!({ "downloaded": downloaded, "total": total }),
-                    ) {
-                        if !progress_error_logged {
-                            log::warn!("[updater] 资源 {rid} 下载进度通知失败: {error}");
-                            progress_error_logged = true;
-                        }
+                    ) && !progress_error_logged
+                    {
+                        log::warn!("[updater] 资源 {rid} 下载进度通知失败: {error}");
+                        progress_error_logged = true;
                     }
                 },
                 || {},
