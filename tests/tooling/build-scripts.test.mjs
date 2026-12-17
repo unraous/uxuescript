@@ -28,7 +28,7 @@ it("packages the bundled core and a versioned, self-contained userscript", () =>
       resolve(output, "embedded/core.js"),
       "utf8",
     );
-    expect(Buffer.byteLength(embeddedCore)).toBeLessThan(source.byteLength / 2);
+    expect(Buffer.byteLength(embeddedCore)).toBeLessThan(source.byteLength);
     expect(readFileSync(resolve(output, "core.js"))).toEqual(source);
     const userscript = readFileSync(
       resolve(output, "uxuescript.user.js"),

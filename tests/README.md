@@ -51,6 +51,16 @@ cargo test -p uxuescript preview_folio_prompt -- --ignored --nocapture
 
 ## 增补测试
 
+- 新增断言前，先明确它能发现的实际故障或保护的约定。已有用例覆盖同一风险时，优先复用。共享组件的行为集中验证，调用方只补充各自的交互和状态变化。
+- 优先检查用户可见的结果和对外接口。只有在文案、顺序、数量、调用次数或性能阈值本身有明确要求时，才固定这些细节。重构后行为不变，测试也应继续通过。
+- 选择能复现问题的验证环境。选区颜色、字体和布局等渲染问题应在目标浏览器或 WebView 中检查。若本地测试只能检查 DOM 结构，可直接记录实际渲染结果，无需为此次改动新增断言。
+
+测试沿被测职责组织，场景专属数据、mock 和断言留在用例附近。公共支持只收拢真实复用的机制：Rust 的 `src-tauri/tests/unit/support.rs` 与 `support/` 提供 HTTP 模拟，固定样本在 `src-tauri/tests/assets/`。
+
+测试清理自己创建的资源，预期样本只读。新增本地用例不应删除或替代已有外部联测。
+
+## 课程页面样本
+
 `tests/fixtures/chaoxing/` 保存用户提供的真实单选、连线题 HTML 节选，去除身份信息及无关页面区域。`tests/scripts/questions.test.js` 检查题目提取和选项点击，尤其覆盖连线题显示编号与内部 `data` 标识不同，以及公式元数据解码和普通图片占位的情况。样本未包含下拉框处理脚本，因此这些用例不验证页面脚本更新隐藏答案或服务端暂存。
 
 同一 JS 用例还读取 `src-tauri/tests/assets/course-page/webpage.html.gz`，用章节测验选择器核对题目列表与字体原始字节。Rust 命令测试分别覆盖 `Folio` 无字体直传和有字体解密后求解；解密测试及求解联测直接读取题目 JSON 与字体样本，不再解析 HTML。
@@ -60,7 +70,3 @@ cargo test -p uxuescript preview_folio_prompt -- --ignored --nocapture
 `tests/scripts/folio.test.js` 验证结构化卷面解析。`webpage3.html.gz` 保存用户提供的完整作业 DOM 和页面脚本，账号及签名值已脱敏；测试以静态文档读取，不执行其中脚本。对应的 `folio.json` 同时作为 JS 解析期望与 Rust `Folio` 反序列化样本，覆盖三个分区、两篇阅读材料、十个单选子题、十空填空及翻译题。旧章节和考试样本用于验证题干、选项、字体及分区归属；章节结果页通过保留的空位容器读取空数。附加图片用例检查材料和子题的图片分别保存。
 
 `tests/scripts/folio-flow.test.js` 使用完整作业样本和模拟 IPC、UEditor，验证卷面与课业背景发送、乱序答案按题号定位、十空逐项写入、阅读子题选项隔离以及翻译填写；填空答案少项、多项或空项时不写入该题的空位。Rust 批处理和 prompt 用例验证嵌套材料、拆批保留全文、按题型去重及固定排列。三种模型协议的本地 HTTP mock 使用同一卷面样本核对实际请求，并验证错误空数触发批次重试。这些测试不调用真实模型，也不验证平台保存或服务器评分。
-
-测试沿被测职责组织，场景专属数据、mock 和断言留在用例附近。公共支持只收拢真实复用的机制：Rust 的 `src-tauri/tests/unit/support.rs` 与 `support/` 提供 HTTP 模拟，固定样本在 `src-tauri/tests/assets/`。
-
-测试清理自己创建的资源，预期样本只读。新增本地用例不应删除或替代已有外部联测。

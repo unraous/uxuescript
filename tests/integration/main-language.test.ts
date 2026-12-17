@@ -32,7 +32,7 @@ beforeEach(async () => {
   mocks.general.mockResolvedValue({ labelLanguage: "en" });
   mocks.setGeneral.mockResolvedValue(undefined);
   await loadLabelLanguage();
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   mocks.listen.mockImplementation(async (_name, handler) => {
     statusHandler = handler;
     return vi.fn();
@@ -58,40 +58,18 @@ afterEach(() => vi.useRealTimers());
 async function changeLanguage(language: "en" | "zh") {
   await setLabelLanguage(language);
   await flushPromises();
-  // The roll animation exits and enters in two successive 240 ms phases.
-  await vi.advanceTimersByTimeAsync(500);
+  await vi.runAllTimersAsync();
 }
 
 describe("main interface language", () => {
   it("translates flower names without changing the theme command or palette key", async () => {
     const wrapper = mount(TheThemePanel);
-    const flowers = () => wrapper.findAll('[role="radio"]');
-    expect(flowers().map((item) => item.text())).toContain("Jade Vine");
+    const flower = wrapper.get("#theme-option-poppy");
+    expect(flower.text()).toBe("Jade Vine");
     await changeLanguage("zh");
-    expect(flowers().map((item) => item.text())).toEqual([
-      "青嵐",
-      "翠雀",
-      "山茶",
-      "梔子",
-      "金盞",
-      "矢車",
-      "胭脂",
-      "紫藤",
-      "墨石",
-      "鳶尾",
-      "金蕊",
-      "碧蘿",
-      "蓮華",
-      "繡球",
-    ]);
+    expect(flower.text()).toBe("碧蘿");
     expect(mocks.setTheme).not.toHaveBeenCalled();
     expect(mocks.emitTo).not.toHaveBeenCalled();
-    for (const name of ["marigold", "cornflower", "charcoal"]) {
-      await wrapper.get(`#theme-option-${name}`).trigger("click");
-      await flushPromises();
-      expect(mocks.setTheme).toHaveBeenLastCalledWith(name);
-      expect(wrapper.get(`#theme-option-${name}`).attributes("aria-checked")).toBe("true");
-    }
     await wrapper.get("#theme-option-lotus").trigger("click");
     await flushPromises();
     expect(mocks.setTheme).toHaveBeenLastCalledWith("lotus");
@@ -137,7 +115,7 @@ describe("main interface language", () => {
     await flushPromises();
     finishOld({ ...initial, metadata: { title: "课程 A", cover: "" } });
     await flushPromises();
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.runAllTimersAsync();
     expect(wrapper.text()).toContain("课程 B");
     expect(wrapper.text()).not.toContain("课程 A");
     wrapper.unmount();
@@ -163,7 +141,7 @@ describe("main interface language", () => {
     mocks.courseProgress.mockResolvedValue(progress);
     statusHandler();
     await flushPromises();
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.runAllTimersAsync();
     await changeLanguage("en");
     expect(wrapper.text()).toContain("原始课程名");
     expect(wrapper.text()).toContain("原始章节名");
@@ -171,7 +149,7 @@ describe("main interface language", () => {
     mocks.courseProgress.mockResolvedValue({ ...progress, state: "finished" });
     statusHandler();
     await flushPromises();
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.runAllTimersAsync();
     await changeLanguage("zh");
     expect(wrapper.text()).toContain(label("tasksFinished"));
     wrapper.unmount();

@@ -399,9 +399,8 @@ function advanceLayout(progress: number) {
   tween!.progress(progress);
 }
 
-it("retargets the same GSAP tween when the pointer reverses", async () => {
+it("expands the last pointed tab after a rapid reversal", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  const quickTo = vi.spyOn(gsap, "quickTo");
   const tabs = mount(TheAccordionTabs);
   await flushPromises();
   for (let i = 3; i < 6; i++) await tabs.get(".add").trigger("click");
@@ -411,23 +410,20 @@ it("retargets the same GSAP tween when the pointer reverses", async () => {
     new DOMRect(0, 0, 900, 30),
   );
   advanceLayout(1);
-  const { tween } = quickTo.mock.results[0].value;
   function move(clientX: number) {
     strip.dispatchEvent(new PointerEvent("pointermove", { clientX }));
   }
   move(100);
-  tween.progress(0.5);
+  gsap.globalTimeline.progress(0.5);
   move(750);
   move(20);
-  tween.progress(1);
-  expect(quickTo).toHaveBeenCalledTimes(1);
+  gsap.globalTimeline.progress(1);
   expect(
     tabs
       .get<HTMLElement>(".tab-container")
       .element.style.getPropertyValue("--tab-width"),
   ).toBe("18cqw");
   tabs.unmount();
-  quickTo.mockRestore();
 });
 
 it("resizes the whole strip from the visible frame when adding during a close", async () => {
@@ -480,7 +476,6 @@ it("resizes the whole strip from the visible frame when adding during a close", 
 
 it("retracts in place and resumes from the visible widths on re-entry", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  const quickTo = vi.spyOn(gsap, "quickTo");
   const tabs = mount(TheAccordionTabs);
   await flushPromises();
   for (let i = 3; i < 10; i++) await tabs.get(".add").trigger("click");
@@ -498,8 +493,7 @@ it("retracts in place and resumes from the visible widths on re-entry", async ()
       );
   const rest = widths();
   strip.dispatchEvent(new PointerEvent("pointermove", { clientX: 10 }));
-  const { tween } = quickTo.mock.results[quickTo.mock.results.length - 1].value;
-  tween.progress(1);
+  gsap.globalTimeline.progress(1);
   const expanded = widths();
   expect(expanded[0]).toBe(18);
   strip.dispatchEvent(new PointerEvent("pointerleave"));
@@ -519,5 +513,4 @@ it("retracts in place and resumes from the visible widths on re-entry", async ()
   advanceLayout(1);
   expect(widths()).toEqual(rest);
   tabs.unmount();
-  quickTo.mockRestore();
 });
