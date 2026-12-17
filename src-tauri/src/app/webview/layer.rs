@@ -87,12 +87,20 @@ where
     Ok(())
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 async fn native_handle(webview: &Webview) -> Result<usize> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     webview.with_webview(move |view| {
         #[cfg(target_os = "macos")]
         let result = Ok(view.inner() as usize);
+        #[cfg(target_os = "linux")]
+        let result = {
+            use gtk::{glib::object::ObjectType, prelude::WidgetExt};
+            view.inner()
+                .window()
+                .map(|window| window.as_ptr() as usize)
+                .context("未找到 WebView 的 GDK 窗口")
+        };
         #[cfg(target_os = "windows")]
         let result = unsafe {
             let mut hwnd = windows::Win32::Foundation::HWND::default();
@@ -120,6 +128,27 @@ fn move_native(webview: tauri::webview::PlatformWebview, anchor: Option<usize>) 
         parent.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Below, Some(&sibling));
     } else {
         parent.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Above, None);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn move_native(webview: tauri::webview::PlatformWebview, anchor: Option<usize>) -> Result<()> {
+    use gtk::{glib::object::ObjectType, prelude::WidgetExt};
+    let widget = webview.inner();
+    widget.realize();
+    let window = widget.window().context("未找到 WebView 的 GDK 窗口")?;
+    if let Some(anchor) = anchor {
+        let sibling = window
+            .parent()
+            .context("未找到 WebView 的父窗口")?
+            .children()
+            .into_iter()
+            .find(|child| child.as_ptr() as usize == anchor)
+            .context("目标同级 WebView 已不存在")?;
+        window.restack(Some(&sibling), false);
+    } else {
+        window.raise();
     }
     Ok(())
 }
@@ -156,7 +185,7 @@ fn move_native(webview: tauri::webview::PlatformWebview, anchor: Option<usize>) 
     Ok(())
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 async fn move_view(webview: &Webview, anchor: Option<&Webview>) -> Result<()> {
     let anchor = match anchor {
         Some(view) => Some(native_handle(view).await?),
@@ -169,7 +198,7 @@ async fn move_view(webview: &Webview, anchor: Option<&Webview>) -> Result<()> {
     receiver.await.context("WebView 层级操作未执行")?
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 async fn move_view(_: &Webview, _: Option<&Webview>) -> Result<()> {
     anyhow::bail!("当前平台不支持调整 WebView 层级")
 }

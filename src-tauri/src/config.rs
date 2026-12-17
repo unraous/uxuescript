@@ -25,7 +25,7 @@ pub struct Config {
     pub(crate) load_warning: Option<String>,
     pub version: String,
     pub tabs: Mutex<TabsConfig>,
-    pub log_level: log::LevelFilter,
+    pub log_level: Mutex<log::LevelFilter>,
     pub paths: PathsConfig,
     pub options: Mutex<OptionsConfig>,
     pub general: Mutex<GeneralConfig>,
@@ -39,11 +39,11 @@ impl Default for Config {
             load_warning: None,
             version: env!("CARGO_PKG_VERSION").into(),
             tabs: Mutex::default(),
-            log_level: if cfg!(debug_assertions) {
+            log_level: Mutex::new(if cfg!(debug_assertions) {
                 log::LevelFilter::Debug
             } else {
                 log::LevelFilter::Info
-            },
+            }),
             paths: PathsConfig::default(),
             options: Mutex::new(OptionsConfig::default()),
             general: Mutex::new(GeneralConfig::default()),
@@ -103,13 +103,48 @@ impl Config {
         Self::load_from(Self::default())
     }
 
-    pub fn save(&self) -> Result<()> {
+    fn write(&self, content: String) -> Result<()> {
+        use std::io::Write;
+
         // A fallback account list cannot authorize deletion of the original profiles.
         if let Some(warning) = &self.load_warning {
             anyhow::bail!("{warning}，本次运行暂停保存，请修复配置后重启");
         }
-        std::fs::write(&self.paths.files["config"], toml::to_string_pretty(&self)?)?;
+        let path = &self.paths.files["config"];
+        // Replace only after the complete file is ready, including on a failed reset.
+        let mut pending =
+            tempfile::NamedTempFile::new_in(path.parent().unwrap_or(std::path::Path::new(".")))?;
+        pending.write_all(content.as_bytes())?;
+        pending.persist(path)?;
         log::info!("配置已保存到 {}", self.paths.files["config"].display());
+        Ok(())
+    }
+
+    pub fn save(&self) -> Result<()> {
+        self.write(toml::to_string_pretty(self)?)
+    }
+
+    pub(crate) fn reset(&self, tabs: TabsConfig, factory: bool) -> Result<()> {
+        if factory {
+            let defaults = Self {
+                tabs: Mutex::new(tabs),
+                paths: self.paths.clone(),
+                ..Self::default()
+            };
+            self.write(toml::to_string_pretty(&defaults)?)?;
+            *self.general.lock() = defaults.general.into_inner();
+            *self.theme.lock() = defaults.theme.into_inner();
+            *self.options.lock() = defaults.options.into_inner();
+            *self.log_level.lock() = defaults.log_level.into_inner();
+            *self.llm.active_provider.lock() = defaults.llm.active_provider.into_inner();
+            *self.llm.providers.lock() = defaults.llm.providers.into_inner();
+            *self.tabs.lock() = defaults.tabs.into_inner();
+        } else {
+            let mut snapshot = toml::Table::try_from(self)?;
+            snapshot.insert("tabs".into(), toml::Value::try_from(&tabs)?);
+            self.write(toml::to_string_pretty(&snapshot)?)?;
+            *self.tabs.lock() = tabs;
+        }
         Ok(())
     }
 }

@@ -15,7 +15,7 @@ fn old_metadata_only_migrates_log_level_and_preserves_user_options() {
     "#,
     )
     .unwrap();
-    assert_eq!(loaded.log_level, log::LevelFilter::Warn);
+    assert_eq!(*loaded.log_level.lock(), log::LevelFilter::Warn);
     assert!(loaded.options.lock().mute_webview);
     let saved: toml::Table = toml::from_str(&toml::to_string(&loaded).unwrap()).unwrap();
     assert!(!saved.contains_key("metadata"));
@@ -41,13 +41,13 @@ fn migration_and_round_trip_preserve_selected_theme() {
         reloaded.theme.lock().name,
         super::theme::ThemeName::Iris
     ));
-    assert_eq!(reloaded.log_level, log::LevelFilter::Warn);
+    assert_eq!(*reloaded.log_level.lock(), log::LevelFilter::Warn);
 }
 
 #[test]
 fn explicit_log_level_takes_precedence_over_old_metadata() {
     let loaded = Config::parse("log_level = 'Error'\n[metadata]\nlogLevel = 'Warn'").unwrap();
-    assert_eq!(loaded.log_level, log::LevelFilter::Error);
+    assert_eq!(*loaded.log_level.lock(), log::LevelFilter::Error);
 }
 
 fn provider_key(config: &Config, id: &str) -> Option<super::llm::ApiKey> {
@@ -249,4 +249,82 @@ fn distinguishes_missing_config_from_read_and_parse_failures_without_logging_con
     );
     assert!(!toml::to_string(&config).unwrap().contains("load_warning"));
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn host_log_levels_round_trip_at_the_top_level() {
+    for name in ["OFF", "ERROR", "WARN", "INFO", "DEBUG", "TRACE"] {
+        let config = Config::parse(&format!("log_level = '{name}'")).unwrap();
+        let saved = toml::Table::try_from(&config).unwrap();
+        assert_eq!(saved["log_level"].as_str(), Some(name));
+        assert_eq!(config.log_level.lock().to_string(), name);
+    }
+    assert!(Config::parse("log_level = 'invalid'").is_err());
+}
+
+#[test]
+fn reset_replaces_all_accounts_and_only_factory_reset_removes_settings() -> anyhow::Result<()> {
+    use super::{
+        llm::ApiKey,
+        tabs::{Tab, TabsConfig},
+    };
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("config.toml");
+    let mut config = Config::default();
+    config.paths.files.insert("config".into(), path.clone());
+    config.general.get_mut().old_home = true;
+    config.options.get_mut().mute_webview = false;
+    *config.log_level.get_mut() = log::LevelFilter::Off;
+    config.theme.get_mut().name = super::theme::ThemeName::Iris;
+    let mut provider = config.llm.providers.get_mut()["bigmodel"].clone();
+    provider.is_custom = true;
+    provider.api_key = Some(ApiKey::new("example-secret".into())?);
+    config
+        .llm
+        .providers
+        .get_mut()
+        .insert("custom".into(), provider);
+    *config.llm.active_provider.get_mut() = "custom".into();
+    for factory in [false, true] {
+        let tabs = config.tabs.get_mut();
+        for i in 2..=10 {
+            tabs.items.push(Tab {
+                id: uuid::Uuid::new_v4(),
+                name: i.to_string(),
+            });
+        }
+        let replacement = TabsConfig::default();
+        assert!(tabs.items.iter().all(|tab| tab.id != replacement.active));
+        let mut expected = if factory {
+            Config::default()
+        } else {
+            Config::parse(&toml::to_string(&config)?)?
+        };
+        expected.paths = config.paths.clone();
+        *expected.tabs.get_mut() = replacement.clone();
+        config.reset(replacement, factory)?;
+        let saved = std::fs::read_to_string(&path)?;
+        assert_eq!(saved.contains("example-secret"), !factory);
+        let expected = toml::Table::try_from(&expected)?;
+        assert_eq!(toml::Table::try_from(&config)?, expected);
+        assert_eq!(toml::Table::try_from(Config::parse(&saved)?)?, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn reset_save_failure_leaves_live_config_intact() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut config = Config::default();
+    config.general.get_mut().old_home = true;
+    config
+        .paths
+        .files
+        .insert("config".into(), dir.path().join("missing/config.toml"));
+    let before = toml::Table::try_from(&config)?;
+    for factory in [false, true] {
+        assert!(config.reset(Default::default(), factory).is_err());
+        assert_eq!(toml::Table::try_from(&config)?, before);
+    }
+    Ok(())
 }

@@ -8,8 +8,20 @@ import TheThemePanel from "./TheConfigPanel/TheThemePanel.vue";
 import TheGeneralPanel from "./TheConfigPanel/TheGeneralPanel.vue";
 import TheSidebar from "./TheConfigPanel/TheSidebar.vue";
 import { commands } from "@/services/cmds";
+import { showError } from "@/services/errors";
+import { setTheme } from "@/theme";
 import { label } from "@/labels";
 
+const resetting = ref(false);
+const revision = ref(0);
+async function refreshSettings() {
+  revision.value++;
+  try {
+    await setTheme(await commands.currentTheme());
+  } catch (cause) {
+    await showError(label("resetFailed"), cause);
+  }
+}
 const configPanel = reactive({
   activeIndex: 0,
 });
@@ -30,7 +42,7 @@ watch(
 </script>
 
 <template>
-  <div class="panel">
+  <div class="panel" :inert="resetting || undefined">
     <h1 class="title">
       <VRollTransition
         v-slot="{ value }"
@@ -46,7 +58,7 @@ watch(
         :items="sidebarItems"
         class="sidebar"
       />
-      <div class="container">
+      <div class="container" :key="revision">
         <Transition :name="transitionName"
           ><TheAPIPanel
             v-show="configPanel.activeIndex === 0"
@@ -75,6 +87,8 @@ watch(
           ><TheGeneralPanel
             v-show="configPanel.activeIndex === 3"
             id="config-panel-3"
+            @busy="resetting = $event"
+            @refresh="refreshSettings"
             role="tabpanel"
             aria-labelledby="config-tab-3"
             class="config-panel-content"

@@ -37,7 +37,9 @@ let triggerResizeObserver: ResizeObserver | undefined;
 const showDirectNew = computed(() => data.mutable && data.items.length === 0);
 const hasDropdown = computed(() => data.items.length > 0 || data.mutable);
 const displayText = computed(() =>
-  showDirectNew.value ? `+ ${label("create")}` : (data.items[data.selectedIndex]?.label ?? ""),
+  showDirectNew.value
+    ? `+ ${label("create")}`
+    : (data.items[data.selectedIndex]?.label ?? data.fallbackLabel ?? ""),
 );
 
 watch(editTarget, async (target) => {

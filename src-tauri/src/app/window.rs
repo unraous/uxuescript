@@ -137,7 +137,7 @@ pub fn init(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error:
         "启动 uXueScript {}，平台 {}，日志级别 {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
-        crate::config::CONFIG.log_level
+        *crate::config::CONFIG.log_level.lock()
     );
     if let Some(warning) = &crate::config::CONFIG.load_warning {
         log::warn!("{warning}，本次使用默认配置，暂停保存和账号存储清理");

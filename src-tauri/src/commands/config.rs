@@ -2,8 +2,38 @@ pub mod llm;
 
 use super::CommandsResult;
 
+use crate::app::webview::course_views::CourseViews;
 use crate::config::general::GeneralConfig;
 use crate::config::{CONFIG, options::OptionsConfig, path::PathsConfig, theme::ThemeName};
+use tauri::{State, Window};
+
+#[uxs_commands::command]
+pub fn log_level() -> String {
+    CONFIG.log_level.lock().to_string()
+}
+
+#[uxs_commands::command]
+pub fn set_log_level(level: String) -> CommandsResult<()> {
+    *CONFIG.log_level.lock() = level
+        .parse()
+        .map_err(|_| anyhow::anyhow!("无效的日志级别"))?;
+    Ok(())
+}
+
+#[uxs_commands::command]
+pub async fn clear_webview_data(
+    window: Window,
+    views: State<'_, CourseViews>,
+) -> CommandsResult<()> {
+    views.reset(&window, false).await?;
+    Ok(())
+}
+
+#[uxs_commands::command]
+pub async fn factory_reset(window: Window, views: State<'_, CourseViews>) -> CommandsResult<()> {
+    views.reset(&window, true).await?;
+    Ok(())
+}
 
 #[uxs_commands::command(webview = "mask")]
 pub fn general() -> GeneralConfig {
@@ -42,9 +72,9 @@ pub fn set_options(options: OptionsConfig) {
 
 /// 将内存中的全局配置持久化保存至本地文件。
 #[uxs_commands::command]
-pub fn save_config() -> CommandsResult<()> {
-    CONFIG
-        .save()
+pub fn save_config(views: State<'_, CourseViews>) -> CommandsResult<()> {
+    views
+        .save_config()
         .inspect_err(|error| log::error!("保存配置失败: {error}"))?;
     Ok(())
 }

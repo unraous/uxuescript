@@ -110,20 +110,20 @@ pub fn send_status(
 ) -> CommandsResult<()> {
     let id = course_id(webview.label()).context("请求来源不是课程标签")?;
     match &status {
-        CourseStatus::Waiting(_) => log::trace!("[tabs] [{id}] 等待课程开始"),
-        CourseStatus::Start(_) => log::info!("[tabs] [{id}] 课程任务开始"),
+        CourseStatus::Waiting(_) => log::trace!("账号 [{id}] 等待课程开始"),
+        CourseStatus::Start(_) => log::info!("账号 [{id}] 课程任务开始"),
         CourseStatus::Chapter(p) => log::debug!(
-            "[tabs] [{id}] 章节索引 {}，已完成 {}/{}",
+            "账号 [{id}] 章节索引 {}，已完成 {}/{}",
             p.index,
             p.completed,
             p.total
         ),
         CourseStatus::Tab(p) => {
-            log::trace!("[tabs] [{id}] 章节页索引 {}，共 {} 页", p.index, p.total)
+            log::trace!("账号 [{id}] 章节页索引 {}，共 {} 页", p.index, p.total)
         }
-        CourseStatus::Task(p) => log::trace!("[tabs] [{id}] 任务点索引 {}", p.index),
-        CourseStatus::Cancel(_) => log::info!("[tabs] [{id}] 课程任务取消"),
-        CourseStatus::Finish(_) => log::info!("[tabs] [{id}] 课程任务完成"),
+        CourseStatus::Task(p) => log::trace!("账号 [{id}] 任务点索引 {}", p.index),
+        CourseStatus::Cancel(_) => log::info!("账号 [{id}] 课程任务取消"),
+        CourseStatus::Finish(_) => log::info!("账号 [{id}] 课程任务完成"),
     }
     views.runtime(id)?.apply_status(status);
     if views.is_active(id) {

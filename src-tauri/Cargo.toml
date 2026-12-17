@@ -60,6 +60,7 @@ thiserror = "2.0.19"
 md5 = "0.7"
 base64 = "0.22"
 tauri-plugin-log = "2"
+tempfile = "3"
 
 
 
@@ -68,11 +69,19 @@ tauri-plugin-log = "2"
 dotenv = "0.15.0"
 
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
 winreg = "0.55"
 windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 # The fullscreen message hook uses the unstable runtime plugin API.
 tauri-runtime-wry = "=2.12.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["WKWebsiteDataStore", "block2"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSView", "NSGraphics"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSDictionary", "NSObject", "NSString", "NSUserDefaults"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSDictionary", "NSObject", "NSString", "NSUserDefaults", "NSDate"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+webkit2gtk = { version = "2", features = ["v2_16"] }

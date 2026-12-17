@@ -64,7 +64,7 @@ pub fn init_on(window: &tauri::Window, label: &str) -> Result<Webview, Box<dyn s
     };
 
     log::debug!(
-        "[{label}] 创建 WebView | 位置=({:.1}, {:.1}) | 尺寸={:.1}×{:.1}",
+        "创建 WebView [{label}]，位置 ({:.1}, {:.1})，尺寸 {:.1}×{:.1}",
         position.x,
         position.y,
         size.width,

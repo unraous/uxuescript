@@ -7,6 +7,7 @@ export type SelectorData = {
   label: string;
   annotation?: string;
   selectedIndex: number;
+  fallbackLabel?: string;
   mutable: boolean;
   items: SelectorItem[];
 };

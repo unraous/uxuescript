@@ -39,8 +39,8 @@ pub fn is_course(label: &str) -> bool {
     course_id(label).is_some()
 }
 
-fn create_webview(window: &Window, id: Uuid) -> Result<Webview> {
-    let builder = WebviewBuilder::new(label(id), WebviewUrl::External(super::home_url()))
+fn create_webview(window: &Window, id: Uuid, home: tauri::Url) -> Result<Webview> {
+    let builder = WebviewBuilder::new(label(id), WebviewUrl::External(home))
         .background_color((242, 244, 247).into())
         .devtools(true)
         .initialization_script(include_script!("webview-log.js"))
@@ -49,7 +49,7 @@ fn create_webview(window: &Window, id: Uuid) -> Result<Webview> {
             let kind = classify(url);
             let allowed = kind != Type::Unknown;
             let action = if allowed { "放行" } else { "拦截" };
-            log::debug!("[tabs] [{id}] 导航{action} | 类型={kind:?} | URL={url}");
+            log::debug!("账号 [{id}] {action}了 {kind:?} 页面的导航请求：{url}");
             allowed
         })
         .on_page_load(move |view, payload| load_on(view, payload, id))
@@ -67,8 +67,8 @@ fn create_webview(window: &Window, id: Uuid) -> Result<Webview> {
     Ok(webview)
 }
 
-async fn mount_webview(window: &Window, id: Uuid) -> Result<Webview> {
-    let webview = create_webview(window, id)?;
+async fn mount_webview(window: &Window, id: Uuid, home: tauri::Url) -> Result<Webview> {
+    let webview = create_webview(window, id, home)?;
     if let Err(error) = window.state::<Layers>().add(&webview, COURSE).await {
         webview
             .close()
@@ -96,16 +96,19 @@ async fn transition<F: Future<Output = Result<()>>>(
     let switched = Instant::now();
     // Always uncover. A failed exit cannot undo an already committed selection.
     if let Err(error) = play("reveal").await {
-        log::warn!("[tabs] [{id}] 遮罩退场失败: {error:#}");
+        log::warn!("切换至账号 [{id}] 时遮罩退场失败：{error:#}");
     }
     result?;
     let finished = Instant::now();
     log::debug!(
-        "[tabs] [{id}] 视图已切换 | 入场={} ms | 切换={} ms | 退场={} ms | 总计={} ms",
+        "已切换至账号 [{id}]，耗时 {} ms",
+        (finished - started).as_millis()
+    );
+    log::trace!(
+        "账号 [{id}] 切换耗时明细：遮罩入场 {} ms，视图切换 {} ms，遮罩退场 {} ms",
         (covered - started).as_millis(),
         (switched - covered).as_millis(),
-        (finished - switched).as_millis(),
-        (finished - started).as_millis()
+        (finished - switched).as_millis()
     );
     Ok(())
 }
@@ -138,12 +141,12 @@ impl CourseViews {
     pub fn init(&self, window: &Window) -> Result<Vec<Webview>> {
         let ids = startup_order(&CONFIG.tabs.lock())?;
         log::info!(
-            "[tabs] 准备恢复 {} 个账号，当前 UUID: {}",
+            "准备恢复 {} 个账号，当前选中账号 [{}]",
             ids.len(),
             CONFIG.tabs.lock().active
         );
         ids.into_iter()
-            .map(|id| create_webview(window, id))
+            .map(|id| create_webview(window, id, super::home_url()))
             .collect()
     }
 
@@ -164,7 +167,19 @@ impl CourseViews {
         view(window, id)
     }
 
+    pub fn save_config(&self) -> Result<()> {
+        let _change = self
+            .changes
+            .try_lock()
+            .context("账号操作进行中，请稍后保存")?;
+        CONFIG.save()
+    }
+
     pub fn rename(&self, id: Uuid, name: String) -> Result<()> {
+        let _change = self
+            .changes
+            .try_lock()
+            .context("账号操作进行中，请稍后重命名")?;
         let mut tabs = CONFIG.tabs.lock();
         let i = index(&tabs, id)?;
         tabs.items[i].name = name;
@@ -177,18 +192,22 @@ impl CourseViews {
         }
     }
 
+    async fn stage(&self, window: &Window, id: Uuid, home: tauri::Url) -> Result<Webview> {
+        // Register before add_child can fire its first page-load callback.
+        self.runtimes.lock().insert(id, CourseRuntime::default());
+        match mount_webview(window, id, home).await {
+            Ok(target) => Ok(target),
+            Err(error) => {
+                self.runtimes.lock().remove(&id);
+                Err(error)
+            }
+        }
+    }
+
     async fn new_tab(&self, window: &Window, tab: Tab) -> Result<Webview> {
         let id = tab.id;
         check_open(&CONFIG.tabs.lock(), id)?;
-        // Register before add_child can fire its first page-load callback.
-        self.runtimes.lock().insert(id, CourseRuntime::default());
-        let target = match mount_webview(window, id).await {
-            Ok(target) => target,
-            Err(error) => {
-                self.runtimes.lock().remove(&id);
-                return Err(error);
-            }
-        };
+        let target = self.stage(window, id, super::home_url()).await?;
         CONFIG.tabs.lock().items.push(tab);
         self.notify_tabs(window);
         Ok(target)

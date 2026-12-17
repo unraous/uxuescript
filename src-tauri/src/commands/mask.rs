@@ -96,7 +96,7 @@ pub async fn confirm(
     }
     let id = course_id(webview.label()).ok_or_else(|| anyhow!("此 Webview 不能发起确认弹窗"))?;
     let Some(mut page) = views.register_prompt(id)? else {
-        log::debug!("[tabs] [{id}] 忽略重复课程确认请求");
+        log::debug!("已忽略账号 [{id}] 的重复课程确认请求");
         return Ok(false);
     };
     loop {

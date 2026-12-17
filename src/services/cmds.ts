@@ -33,6 +33,10 @@ export const commands = {
 	switchModel: (index: number) => __TAURI_INVOKE<void>("switch_model", { index }),
 	/**  设置当前大语言模型提供商的 API 密钥。 */
 	setKey: (key: string) => __TAURI_INVOKE<null>("set_key", { key }),
+	logLevel: () => __TAURI_INVOKE<string>("log_level"),
+	setLogLevel: (level: string) => __TAURI_INVOKE<null>("set_log_level", { level }),
+	clearWebviewData: () => __TAURI_INVOKE<null>("clear_webview_data"),
+	factoryReset: () => __TAURI_INVOKE<null>("factory_reset"),
 	general: () => __TAURI_INVOKE<GeneralConfig>("general"),
 	setGeneral: (general: GeneralConfig) => __TAURI_INVOKE<void>("set_general", { general }),
 	/**  Return the selected color theme for the main and mask WebViews. */
