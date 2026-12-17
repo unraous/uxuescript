@@ -102,7 +102,6 @@ async function navigate(action: () => Promise<unknown>, message: string) {
     <div class="capsule-slot">
       <VRollTransition
         v-slot="{ value }"
-        :key="activeTab"
         :value="navigation?.url ?? ''"
         class="url-display"
       >
