@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { gsap } from "gsap";
 import { onMounted, onUnmounted, ref } from "vue";
+import TheThemeBackground from "@/components/shared/TheThemeBackground.vue";
 import AppLogo from "@/assets/logo/raven-scroll-logo.svg?component";
 import { commands } from "@/services/cmds";
 
@@ -53,6 +54,7 @@ onUnmounted(() => intro.kill());
     ref="root"
     class="intro-mask"
   >
+    <TheThemeBackground />
     <div
       ref="logo"
       class="logo"
@@ -78,8 +80,7 @@ onUnmounted(() => intro.kill());
   position: absolute;
   inset: 0;
   color: var(--theme-brand);
-  /* Keep the themed gradient visible throughout the startup animation. */
-  background: var(--theme-page-gradient);
+  isolation: isolate;
   font-family: "DefaultFont", Inter, Avenir, Helvetica, Arial, sans-serif;
   font-size: 16px;
   line-height: 24px;

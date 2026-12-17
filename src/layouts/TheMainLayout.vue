@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import TheThemeBackground from "@/components/shared/TheThemeBackground.vue";
 import TheMenuBar from "@/components/TheMenuBar.vue";
 import TheLeftLayout from "./TheMainLayout/TheLeftLayout.vue";
 import TheRightLayout from "./TheMainLayout/TheRightLayout.vue";
@@ -38,6 +39,7 @@ onUnmounted(() => {
 
 <template>
   <div class="container">
+    <TheThemeBackground />
     <TheMenuBar
       class="menu-bar"
       :app-title="metadata.title"
@@ -61,7 +63,7 @@ onUnmounted(() => {
   width: 100vw;
   flex-direction: column;
   position: relative;
-  background: var(--theme-page-gradient);
+  isolation: isolate;
 }
 
 .left {
