@@ -52,6 +52,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// jsdom 不触发 animationend，出场和入场分别由 200ms 动画加 40ms 的兜底计时结束。
+const rollPhaseMs = 240;
+
 describe("General settings", () => {
   it("reads and changes the host log level independently", async () => {
     const panel = mount(TheGeneralPanel);
@@ -195,11 +198,16 @@ describe("label language", () => {
     await flushPromises();
     expect(mocks.setGeneral).toHaveBeenLastCalledWith({ labelLanguage: "zh" });
     expect(selector.props("data").label).toBe("语言");
-    expect(course.findAll(".label-roll .roll-in.roll-active")).toHaveLength(4);
+    expect(course.findAll(".label-roll .roll-out")).toHaveLength(4);
+    expect(course.find(".label-roll .roll-in").exists()).toBe(false);
     expect(
       course.findAll("label").map((item) => item.attributes("aria-label")),
     ).toEqual(["自动静音", "人工核验", "锁定倍速", "等待时间"]);
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(rollPhaseMs);
+    expect(course.findAll(".label-roll .roll-in")).toHaveLength(4);
+    expect(course.find(".label-roll .roll-out").exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(rollPhaseMs);
+    expect(course.find(".label-roll .roll-in").exists()).toBe(false);
     expect(course.findAll("label").map((item) => item.text())).toEqual([
       "自动静音",
       "人工核验",
@@ -216,7 +224,7 @@ describe("label language", () => {
     ).toEqual(annotations);
     selector.props("methods").select(0);
     await flushPromises();
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(2 * rollPhaseMs);
     expect(label("lockPlayspeed")).toBe("Speed Lock");
     general.unmount();
     course.unmount();
@@ -364,12 +372,16 @@ describe("label language", () => {
     ]);
     await setLabelLanguage("zh");
     await flushPromises();
-    expect(wrapper.findAll(".menu-text .roll-in.roll-active")).toHaveLength(4);
-    expect(wrapper.find(".base-button .roll-in.roll-active").exists()).toBe(
-      true,
-    );
+    expect(wrapper.findAll(".menu-text .roll-out")).toHaveLength(4);
+    expect(wrapper.find(".base-button .roll-out").exists()).toBe(true);
+    expect(wrapper.find(".roll-in").exists()).toBe(false);
     expect(wrapper.get(".base-button").attributes("aria-label")).toBe("保存");
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(rollPhaseMs);
+    expect(wrapper.findAll(".menu-text .roll-in")).toHaveLength(4);
+    expect(wrapper.find(".base-button .roll-in").exists()).toBe(true);
+    expect(wrapper.find(".roll-out").exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(rollPhaseMs);
+    expect(wrapper.find(".roll-in").exists()).toBe(false);
     expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual([
       "模型",
       "课程",
@@ -385,7 +397,7 @@ describe("label language", () => {
     expect(save).toHaveBeenCalledOnce();
     await setLabelLanguage("en");
     await flushPromises();
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(2 * rollPhaseMs);
     expect(wrapper.get(".base-button").text()).toBe("Save");
     expect(wrapper.findAll('[role="tab"]')[1].text()).toBe("Course");
     wrapper.unmount();
