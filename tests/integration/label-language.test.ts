@@ -133,6 +133,7 @@ describe("General settings", () => {
     const key = () =>
       panel.get<HTMLInputElement>('input[placeholder="Enter API key"]').element.value;
     expect(key()).not.toBe("");
+    expect(panel.get("#old-home-toggle").attributes("aria-checked")).toBe("true");
     await panel.get("#config-tab-3").trigger("click");
     await panel.get('button[aria-label="恢复出厂设置"]').trigger("click");
     await flushPromises();
@@ -169,6 +170,9 @@ describe("label language", () => {
     const course = mount(TheCourseConfigPanel);
     await flushPromises();
     expect(general.find("#model-concurrency, #model-batch-size").exists()).toBe(false);
+    expect(general.find("#old-home-toggle").exists()).toBe(false);
+    const home = course.get('label[for="old-home-toggle"]');
+    expect(home.text()).toBe("Legacy Home");
     const speed = course.get('label[for="playing-speed-input"]');
     expect(speed.text()).toBe("Speed Lock");
     const options = await openOptions(general, "Language");
@@ -178,6 +182,13 @@ describe("label language", () => {
     expect(speed.attributes("aria-label")).toBe("锁定倍速");
     await vi.runAllTimersAsync();
     expect(speed.text()).toBe("锁定倍速");
+    expect(home.text()).toBe("旧版主页");
+    await course.get("#old-home-toggle").trigger("click");
+    await flushPromises();
+    expect(mocks.setGeneral).toHaveBeenLastCalledWith({
+      labelLanguage: "zh",
+      oldHome: true,
+    });
     general.unmount();
     course.unmount();
   });

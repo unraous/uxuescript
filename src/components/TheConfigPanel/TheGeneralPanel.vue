@@ -3,10 +3,8 @@ import { computed, onMounted, ref } from "vue";
 import VButton from "@/components/base/VButton.vue";
 import { showError } from "@/services/errors";
 import VSelector from "@/components/base/VSelector.vue";
-import VToggle from "@/components/base/VToggle.vue";
-import { commands, type GeneralConfig } from "@/services/cmds";
+import { commands } from "@/services/cmds";
 import { useConfig } from "@/composables/useConfig";
-import { boolean } from "@/composables/useConfig/schemas";
 import {
   label,
   labelLanguage,
@@ -85,12 +83,9 @@ const languageData = computed(() => ({
 const selectLanguage = (index: number) =>
   save(() => setLabelLanguage(languages[index]));
 
-const generalConfig = ref<GeneralConfig>();
-const { load, save, saveField } = useConfig(
+const { load, save } = useConfig(
   loadLabelLanguage,
-  (general) => {
-    generalConfig.value = general;
-  },
+  () => {},
   "通用配置操作失败:",
 );
 onMounted(load);
@@ -103,17 +98,6 @@ onMounted(load);
         class="option"
         :data="languageData"
         :methods="{ select: selectLanguage }"
-      />
-      <VToggle
-        v-if="generalConfig"
-        id="old-home-toggle"
-        :model-value="generalConfig.oldHome ?? false"
-        :label="label('oldHome')"
-        annotation="开启后使用旧版学习通主页；关闭后使用新版。下次点击 Home 或启动应用时生效。"
-        class="option"
-        @update:model-value="
-          saveField(commands.setGeneral, 'oldHome', $event, boolean)
-        "
       />
       <VSelector
         class="option"

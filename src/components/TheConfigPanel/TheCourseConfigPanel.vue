@@ -7,6 +7,16 @@ import { useConfig } from "@/composables/useConfig";
 import { boolean, optionalPositiveNumber } from "@/composables/useConfig/schemas";
 import { label } from "@/labels";
 
+const oldHome = ref<boolean>();
+const home = useConfig(
+  commands.general,
+  (general) => {
+    oldHome.value = general.oldHome ?? false;
+  },
+  "主页配置操作失败",
+);
+onMounted(home.load);
+
 const options = ref<OptionsConfig>();
 const lockSpeed = ref("");
 const switchingCd = ref("");
@@ -28,6 +38,17 @@ onMounted(load);
       v-if="options"
       class="settings-container"
     >
+      <VToggle
+        v-if="oldHome !== undefined"
+        id="old-home-toggle"
+        :model-value="oldHome"
+        :label="label('oldHome')"
+        annotation="开启后使用旧版学习通主页；关闭后使用新版。下次点击 Home 或启动应用时生效。"
+        class="option"
+        @update:model-value="
+          home.saveField(commands.setGeneral, 'oldHome', $event, boolean)
+        "
+      />
       <VToggle
         :model-value="options.muteWebview ?? false"
         :label="label('muteCourse')"
@@ -99,7 +120,7 @@ onMounted(load);
   flex-direction: column;
 }
 .option {
-  height: 20%;
+  flex: 1;
 }
 .speed-input :deep(.input-field) {
   text-align: center;
