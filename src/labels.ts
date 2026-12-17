@@ -9,7 +9,6 @@ const labels = {
   muteCourse: { en: "Mute Video", zh: "自动静音" },
   lockPlayspeed: { en: "Speed Lock", zh: "锁定倍速" },
   switchingCd: { en: "Delay", zh: "等待时间" },
-  quizReview: { en: "Review Answers", zh: "人工核验" },
   provider: { en: "Provider", zh: "模型供应商" },
   model: { en: "Model", zh: "模型" },
   global: { en: "Global", zh: "全局" },

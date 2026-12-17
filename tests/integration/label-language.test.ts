@@ -39,7 +39,6 @@ beforeEach(async () => {
   mocks.currentProvider.mockResolvedValue("");
   mocks.options.mockResolvedValue({
     muteWebview: true,
-    quizReview: false,
     lockSpeed: null,
     switchingCd: null,
   });

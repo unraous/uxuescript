@@ -38,36 +38,6 @@ onMounted(load);
       v-if="options"
       class="settings-container custom-scrollbar"
     >
-      <VToggle
-        v-if="oldHome !== undefined"
-        id="old-home-toggle"
-        :model-value="oldHome"
-        :label="label('oldHome')"
-        annotation="开启后使用旧版学习通主页；关闭后使用新版。下次点击 Home 或启动应用时生效。"
-        class="option"
-        @update:model-value="
-          home.saveField(commands.setGeneral, 'oldHome', $event, boolean)
-        "
-      />
-      <VToggle
-        :model-value="options.muteWebview ?? false"
-        :label="label('muteCourse')"
-        annotation="开启后，课程音视频会自动静音；关闭后，音量由课程页面控制。"
-        class="option"
-        @update:model-value="
-          saveField(commands.setOptions, 'muteWebview', $event, boolean)
-        "
-      />
-      <VToggle
-        id="quiz-review-toggle"
-        :model-value="options.quizReview ?? false"
-        :label="label('quizReview')"
-        annotation="提交测验前先人工核验答案。点击 Yes 立即提交；点击 No 会留出 30 秒检查或修改答案，再次询问。如需停止脚本，请点击左上角的刷新或 Home。"
-        class="option"
-        @update:model-value="
-          saveField(commands.setOptions, 'quizReview', $event, boolean)
-        "
-      />
       <VInput
         id="playing-speed-input"
         v-model="lockSpeed"
@@ -100,6 +70,26 @@ onMounted(load);
             switchingCd,
             optionalPositiveNumber,
           )
+        "
+      />
+      <VToggle
+        v-if="oldHome !== undefined"
+        id="old-home-toggle"
+        :model-value="oldHome"
+        :label="label('oldHome')"
+        annotation="开启后使用旧版学习通主页；关闭后使用新版。下次点击 Home 或启动应用时生效。"
+        class="option"
+        @update:model-value="
+          home.saveField(commands.setGeneral, 'oldHome', $event, boolean)
+        "
+      />
+      <VToggle
+        :model-value="options.muteWebview ?? false"
+        :label="label('muteCourse')"
+        annotation="开启后，课程音视频会自动静音；关闭后，音量由课程页面控制。"
+        class="option"
+        @update:model-value="
+          saveField(commands.setOptions, 'muteWebview', $event, boolean)
         "
       />
     </div>

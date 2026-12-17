@@ -68,7 +68,6 @@ const setup = (pages, delayed = false) => {
     return null;
   });
   Object.assign(config, {
-    quizReview: false,
     debugTaskTypes: [],
     switchingCd: null,
   });
@@ -93,19 +92,10 @@ describe("chapter quiz submission loop", () => {
     expect(answerPage).toHaveBeenCalledWith(page, expect.any(Object), false);
     expect(flow.attempts).toEqual([]);
   });
-  it("records the manually reviewed answer and retries without answer feedback until the task is complete", async () => {
-    const first = quizPage(false, "A");
-    const result = quizPage(true, "B");
-    const flow = setup([first, result]);
-    config.quizReview = true;
-    vi.mocked(confirm).mockImplementation(async () => {
-      if (!flow.attempts.length) {
-        /** @type {HTMLElement} */ (first.querySelector('[data="A"]')).click();
-        /** @type {HTMLElement} */ (first.querySelector('[data="B"]')).click();
-      }
-      return true;
-    });
+  it("submits and retries without asking for confirmation", async () => {
+    const flow = setup([quizPage(false, "B"), quizPage(true, "B")]);
     await flow.run();
+    expect(confirm).not.toHaveBeenCalled();
     expect(answerPage).toHaveBeenCalledOnce();
     expect(flow.attempts).toEqual(["B", "A"]);
   });
@@ -117,6 +107,13 @@ describe("chapter quiz submission loop", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await run;
     expect(flow.attempts).toEqual(["A", "B"]);
+  });
+  it("stops before submission when debug confirmation is declined", async () => {
+    const flow = setup([quizPage(false, "A")]);
+    config.debugTaskTypes = ["Quiz"];
+    vi.mocked(confirm).mockResolvedValueOnce(false);
+    await expect(flow.run()).rejects.toThrow("用户取消了 Quiz 提交");
+    expect(flow.attempts).toEqual([]);
   });
   it("runs a completed task once in debug mode", async () => {
     const flow = setup([quizPage(false, "A")]);

@@ -246,12 +246,10 @@ onUnmounted(() => {
   position: relative;
 
   /* 基础尺寸与颜色 */
-  --size: 80%;
-  --max-size: 3rem;
   --color: var(--theme-brand);
   --ball-size: 60%;
 
-  width: min(var(--size), var(--max-size));
+  width: 80%;
   aspect-ratio: 1;
   height: auto;
   color: var(--color); /* SVG 环的颜色由上方 linearGradient 的 stop-color 指定。 */

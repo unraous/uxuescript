@@ -263,7 +263,6 @@ export type OptionsConfig = {
 	muteWebview?: boolean,
 	lockSpeed?: number | null,
 	switchingCd?: number | null,
-	quizReview?: boolean,
 };
 
 /**  文：属于本篇的公共材料，不在解析阶段复制到子题。 */

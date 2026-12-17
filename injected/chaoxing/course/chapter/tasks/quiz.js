@@ -1,5 +1,5 @@
 import { config } from "@injected/chaoxing/runtime.js";
-import { wait, sleep, assert } from "@injected/utils/async.js";
+import { wait, assert } from "@injected/utils/async.js";
 import { confirm } from "@injected/utils/backend.js";
 import { answerPage } from "@injected/chaoxing/questions/page.js";
 import {
@@ -20,27 +20,6 @@ const quizStage = (quizDoc) => {
   )
     ? "feedback"
     : "trial";
-};
-
-const reviewQuiz = async () => {
-  if (config.debugTaskTypes.includes("Quiz")) {
-    assert(
-      await confirm(
-        "[DEBUG] 答案已自动填充完成。点击[确定]继续提交，点击[取消]中断提交。",
-      ),
-      "调试中断：用户取消了 Quiz 提交",
-    );
-  }
-
-  if (config.quizReview) {
-    while (
-      !(await confirm(
-        "答案已填写完成，请核对答案；如有图片题，请确认当前模型具备视觉能力！！\n\nYes：立即提交当前答案。\nNo：暂不提交，留出 30 秒检查或修改答案，之后再次弹出本提示。\n\n如需停止脚本，请点击左上角的刷新按钮或 Home。",
-      ))
-    ) {
-      await sleep(30000);
-    }
-  }
 };
 
 const confirmSubmission = async () => {
@@ -71,7 +50,14 @@ const confirmSubmission = async () => {
 
 /** @param {Document} quizDoc @param {import("@injected/chaoxing/course/chapter/tasks/quiz/retry.js").RetryState} state */
 const submitQuiz = async (quizDoc, state) => {
-  await reviewQuiz();
+  if (config.debugTaskTypes.includes("Quiz")) {
+    assert(
+      await confirm(
+        "[DEBUG] 答案已自动填充完成。点击[确定]继续提交，点击[取消]中断提交。",
+      ),
+      "调试中断：用户取消了 Quiz 提交",
+    );
+  }
   const submitBtn = await wait.element(
     null,
     SELECTORS.quiz.btnSubmitClass,
@@ -134,7 +120,7 @@ const waitForResult = async (taskDoc, oldDoc, container) => {
 };
 
 /**
- * 提取章节测验题目与字体交给后端求解，填写后按配置核验并提交。
+ * 提取章节测验题目与字体交给后端求解，填写后自动提交。
  * @param {Document} taskDoc 包含答题框架的测验任务点文档。
  * @param {Element} container 任务点外层容器。
  * @returns {Promise<void>}

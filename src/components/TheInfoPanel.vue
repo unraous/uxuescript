@@ -15,7 +15,7 @@ const steps = [
   },
   {
     title: "确认启动",
-    description: "阅读页面提示，点击 Yes 启动，No 取消。",
+    description: "章节测验填写后自动提交。阅读页面提示，点击 Yes 启动，No 取消。",
   },
   {
     title: "停止运行",
@@ -77,7 +77,6 @@ const openIssues = async () => {
         </p>
         <p>
           作业与考试支持单选、多选、判断、填空、简答和连线题，结束提示中列出的未支持题型需人工处理。
-          Review Answers 仅控制章节测验的提交前核验。
         </p>
       </section>
       <section aria-labelledby="guide-issues-title">

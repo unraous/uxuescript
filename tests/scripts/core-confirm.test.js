@@ -142,7 +142,7 @@ describe("course confirmation", () => {
       message: expect.stringContaining("大量题目显示未作答"),
       options: { title: "课程开始", readSeconds: 5 },
     });
-    expect(confirmations[0].message).toContain("人工核验 / Review Answers");
+    expect(confirmations[0].message).toContain("章节测验填写完成后会自动提交");
     expect(confirmations[0].message).toContain("测试连接");
     expect(confirmations[1]).toMatchObject({
       message: expect.stringContaining("模型答案可能有误，请人工核对"),
