@@ -1,9 +1,9 @@
-import { createTabLayout } from "@/components/TheChaoxingTabs/useTabCurtain";
+import { createAccordionLayout } from "@/components/TheAccordionTabs/useAccordionTabs";
 import { gsap } from "gsap";
 import { nextTick } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import TheChaoxingTabs from "@/components/TheChaoxingTabs.vue";
+import TheAccordionTabs from "@/components/TheAccordionTabs.vue";
 
 import {
   commands,
@@ -87,7 +87,7 @@ it("uses the first available account number without renaming saved entries", asy
   await commands.renameTab("1", "账号 1");
   await commands.renameTab("2", "账号 3");
   vi.mocked(commands.renameTab).mockClear();
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   await tabs.get('[aria-label="添加账号"]').trigger("click");
   await flushPromises();
@@ -105,7 +105,7 @@ it("respects the backend limits and hides close on the last tab", async () => {
     canOpen: false,
     navigation: emptyNavigation,
   });
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   expect(tabs.get<HTMLButtonElement>(".add").element.disabled).toBe(true);
   expect(tabs.find('[aria-label="关闭课程"]').exists()).toBe(false);
@@ -117,7 +117,7 @@ it.each(["高等数学", "大学英语"])(
   "keeps %s and the current selection when deletion is cancelled",
   async (name) => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const tabs = mount(TheChaoxingTabs);
+    const tabs = mount(TheAccordionTabs);
     await flushPromises();
     vi.mocked(commands.confirm).mockResolvedValueOnce(false);
     await tabs.get(`[aria-label="关闭${name}"]`).trigger("click");
@@ -140,7 +140,7 @@ it.each(["高等数学", "大学英语"])(
 
 it("waits for confirmation before closing the named background tab", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   let answer!: (choice: boolean) => void;
   vi.mocked(commands.confirm).mockReturnValueOnce(
@@ -166,7 +166,7 @@ it.each([
   "focuses on %s before reveal finishes and emits once",
   async (action, selector, active, name) => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const tabs = mount(TheChaoxingTabs);
+    const tabs = mount(TheAccordionTabs);
     await flushPromises();
     const snapshot = await commands.courseTabs();
     let finish!: (result: CourseTabs) => void;
@@ -207,7 +207,7 @@ it.each([
 
 it("applies early page loads after selection and ignores late updates from the old tab", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   const loaded = {
     url: "https://example.com/course",
@@ -233,7 +233,7 @@ it("applies early page loads after selection and ignores late updates from the o
 
 it("keeps the current selection when switching fails", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   vi.mocked(commands.selectTab).mockRejectedValueOnce("failed");
   await tabs.get('[title="学习通首页"]').trigger("click");
@@ -247,7 +247,7 @@ it("keeps the current selection when switching fails", async () => {
 it("saves once on focusout and discards cancelled edits without logging names", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   try {
     await tabs.get('[aria-label="重命名高等数学"]').trigger("click");
@@ -273,7 +273,7 @@ it("saves once on focusout and discards cancelled edits without logging names", 
 
 it("keeps rename on the selected tab when switching, closing and adding tabs", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   const rename = '[aria-label^="重命名"]';
   expect(tabs.findAll(rename)).toHaveLength(1);
@@ -296,7 +296,7 @@ it("keeps rename on the selected tab when switching, closing and adding tabs", a
 
 it("locks both actions until the outgoing and incoming animations finish", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  const tabs = mount(TheChaoxingTabs, {
+  const tabs = mount(TheAccordionTabs, {
     global: { stubs: { transition: false } },
   });
   await flushPromises();
@@ -328,7 +328,7 @@ it("locks both actions until the outgoing and incoming animations finish", async
 
 it("caps tabs at ten and expands the pointed tab without shrinking the selection", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   const add = tabs.get<HTMLButtonElement>(".add");
   for (let i = 3; i < 10; i++) await add.trigger("click");
@@ -361,10 +361,10 @@ it("caps tabs at ten and expands the pointed tab without shrinking the selection
 });
 
 it("fits the strip throughout each sweep without shrinking the selected tab", () => {
-  expect(createTabLayout(5, 0).widthsAt(2)).toEqual([18, 18, 18, 18, 18]);
+  expect(createAccordionLayout(5, 0).widthsAt(2)).toEqual([18, 18, 18, 18, 18]);
   for (let n = 6; n <= 10; n++) {
     for (let selected = 0; selected < n; selected++) {
-      const { widthsAt } = createTabLayout(n, selected);
+      const { widthsAt } = createAccordionLayout(n, selected);
       for (let marker = 0; marker <= n - 1; marker += 0.25) {
         const widths = widthsAt(marker);
         expect(widths[selected]).toBe(18);
@@ -378,8 +378,8 @@ it("fits the strip throughout each sweep without shrinking the selected tab", ()
 });
 
 it("keeps distant neighbours stable while the marker crosses tab edges", () => {
-  const right = createTabLayout(10, 9);
-  const left = createTabLayout(10, 0);
+  const right = createAccordionLayout(10, 9);
+  const left = createAccordionLayout(10, 0);
   const baseline = right.widthsAt(0)[8];
   for (let step = 0; step <= 120; step++) {
     const position = step / 20;
@@ -402,7 +402,7 @@ function advanceLayout(progress: number) {
 it("retargets the same GSAP tween when the pointer reverses", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const quickTo = vi.spyOn(gsap, "quickTo");
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   for (let i = 3; i < 6; i++) await tabs.get(".add").trigger("click");
   await flushPromises();
@@ -432,7 +432,7 @@ it("retargets the same GSAP tween when the pointer reverses", async () => {
 
 it("resizes the whole strip from the visible frame when adding during a close", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  const tabs = mount(TheChaoxingTabs, {
+  const tabs = mount(TheAccordionTabs, {
     global: { stubs: { "transition-group": false, transition: false } },
   });
   await flushPromises();
@@ -481,7 +481,7 @@ it("resizes the whole strip from the visible frame when adding during a close", 
 it("retracts in place and resumes from the visible widths on re-entry", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const quickTo = vi.spyOn(gsap, "quickTo");
-  const tabs = mount(TheChaoxingTabs);
+  const tabs = mount(TheAccordionTabs);
   await flushPromises();
   for (let i = 3; i < 10; i++) await tabs.get(".add").trigger("click");
   await flushPromises();

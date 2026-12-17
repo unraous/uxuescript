@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AddIcon from "@/assets/add.svg?component";
-import TabAction from "./TheChaoxingTabs/TabAction.vue";
+import TabAction from "./TheAccordionTabs/TabAction.vue";
 import {
   computed,
   onMounted,
@@ -15,8 +15,8 @@ import {
   type NavigationState,
 } from "@/services/cmds";
 import { showError } from "@/services/errors";
-import ChaoxingTab from "./TheChaoxingTabs/ChaoxingTab.vue";
-import { useTabCurtain } from "./TheChaoxingTabs/useTabCurtain";
+import AccordionTab from "./TheAccordionTabs/AccordionTab.vue";
+import { useAccordionTabs } from "./TheAccordionTabs/useAccordionTabs";
 
 const emit = defineEmits<{
   activeChange: [id: string];
@@ -24,7 +24,7 @@ const emit = defineEmits<{
 }>();
 const state = shallowRef<CourseTabs>();
 const tabs = computed(() => state.value?.items ?? []);
-const leaveTab = useTabCurtain(
+const leaveTab = useAccordionTabs(
   useTemplateRef<HTMLDivElement>("strip"),
   () => tabs.value.length,
   () => tabs.value.findIndex((tab) => tab.id === state.value?.active),
@@ -125,7 +125,7 @@ onUnmounted(() => unlisteners.forEach((unlisten) => unlisten()));
         :css="false"
         @leave="leaveTab"
       >
-        <ChaoxingTab
+        <AccordionTab
           v-for="tab in tabs"
           :key="tab.id"
           :tab-id="tab.id"

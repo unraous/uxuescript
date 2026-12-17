@@ -13,7 +13,7 @@ const feedback = useScaleFeedback({
 
 <template>
   <button
-    class="chaoxing-tab-action"
+    class="accordion-tab-action"
     type="button"
     @pointerenter="feedback.handlePointerEnter"
     @pointerleave="feedback.handlePointerLeave"
@@ -22,14 +22,14 @@ const feedback = useScaleFeedback({
   >
     <component
       :is="icon"
-      class="chaoxing-tab-action-icon"
+      class="accordion-tab-action-icon"
       aria-hidden="true"
     />
   </button>
 </template>
 
 <style>
-.chaoxing-tab-action {
+.accordion-tab-action {
   appearance: none;
   box-sizing: border-box;
   flex: none;
@@ -45,13 +45,13 @@ const feedback = useScaleFeedback({
   cursor: pointer;
 }
 
-.chaoxing-tab-action-icon {
+.accordion-tab-action-icon {
   width: var(--icon-size, 60%);
   height: var(--icon-size, 60%);
   fill: currentColor;
 }
 
-.chaoxing-tab-action:disabled {
+.accordion-tab-action:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }

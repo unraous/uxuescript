@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import TheChaoxingWebviewController from "@/components/TheChaoxingWebviewController.vue";
 import TheCourseDashboard from "@/components/TheCourseDashboard.vue";
-import TheChaoxingTabs from "@/components/TheChaoxingTabs.vue";
+import TheAccordionTabs from "@/components/TheAccordionTabs.vue";
 import type { NavigationState } from "@/services/cmds";
 import { ref, shallowRef } from "vue";
 
@@ -15,7 +15,7 @@ const navigation = shallowRef<NavigationState>();
       class="dashboard"
       :active-tab="activeTab"
     />
-    <TheChaoxingTabs
+    <TheAccordionTabs
       class="tabs"
       @active-change="activeTab = $event"
       @navigation="navigation = $event"

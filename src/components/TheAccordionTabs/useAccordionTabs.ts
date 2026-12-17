@@ -28,7 +28,7 @@ function profile(count: number, selected: number, pointed: number) {
   return widths;
 }
 
-export function createTabLayout(count: number, selected: number) {
+export function createAccordionLayout(count: number, selected: number) {
   if (count * fullWidth <= 100) {
     const widths = Array<number>(count).fill(fullWidth);
     return { widthsAt: () => widths, positionAt: () => selected };
@@ -70,7 +70,7 @@ export function createTabLayout(count: number, selected: number) {
   return { widthsAt, positionAt };
 }
 
-export function useTabCurtain(
+export function useAccordionTabs(
   strip: Ref<HTMLElement | null>,
   count: () => number,
   selected: () => number,
@@ -94,7 +94,7 @@ export function useTabCurtain(
     const size = count();
     if (!size) return;
     const active = selected();
-    const { widthsAt, positionAt } = createTabLayout(size, active);
+    const { widthsAt, positionAt } = createAccordionLayout(size, active);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     let nextIndex = 0;

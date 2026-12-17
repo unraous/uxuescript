@@ -171,7 +171,7 @@ watch(
 
 <style scoped>
 /* Animate selection independently of the palette transitions on :root. */
-@property --chaoxing-tab-selection {
+@property --accordion-tab-selection {
   syntax: "<percentage>";
   inherits: true;
   initial-value: 0%;
@@ -180,7 +180,7 @@ watch(
 .tab-container {
   --action-color: color-mix(
     in srgb,
-    var(--theme-white) var(--chaoxing-tab-selection),
+    var(--theme-white) var(--accordion-tab-selection),
     var(--theme-brand)
   );
   position: relative;
@@ -194,18 +194,18 @@ watch(
   box-sizing: border-box;
   background-color: color-mix(
     in srgb,
-    var(--theme-brand) var(--chaoxing-tab-selection),
+    var(--theme-brand) var(--accordion-tab-selection),
     transparent
   );
   color: color-mix(
     in srgb,
-    var(--theme-white) var(--chaoxing-tab-selection),
+    var(--theme-white) var(--accordion-tab-selection),
     var(--theme-brand-deep)
   );
   box-shadow: inset -1px 0
     color-mix(in srgb, var(--theme-brand) 25%, transparent);
   cursor: pointer;
-  transition: --chaoxing-tab-selection 150ms ease-in-out;
+  transition: --accordion-tab-selection 150ms ease-in-out;
 }
 
 .tab-container::before {
@@ -224,7 +224,7 @@ watch(
 }
 
 .active {
-  --chaoxing-tab-selection: 100%;
+  --accordion-tab-selection: 100%;
 }
 
 .actions {
