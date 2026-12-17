@@ -1,9 +1,7 @@
-import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
-import script from "../../dist/scripts/embedded/frame.js?raw";
+import { runFrameWithErrors } from "./frame.js";
 
 it("reports a failed redirect and still initializes the remaining frame handlers", () => {
-  const error = vi.fn();
   const failure = new Error("redirect failed");
   const top = { postMessage: vi.fn() };
   const frame = {
@@ -17,18 +15,12 @@ it("reports a failed redirect and still initializes the remaining frame handlers
         throw failure;
       },
     },
-    EventTarget: class extends EventTarget {},
     addEventListener: vi.fn(),
     top,
   };
   const doc = document.implementation.createHTMLDocument();
   doc.body.innerHTML = '<video id="myVideo"></video>';
-  runInNewContext(script, {
-    window: frame,
-    document: doc,
-    HTMLVideoElement,
-    console: { error },
-  });
+  const error = runFrameWithErrors({ window: frame, document: doc });
   expect(error).toHaveBeenCalledExactlyOnceWith(
     "[frame] redirect 初始化失败",
     failure,

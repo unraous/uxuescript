@@ -5,18 +5,27 @@ import script from "../../dist/scripts/embedded/frame.js?raw";
 /**
  * @param {{window: object, document?: Document, MutationObserver?: typeof MutationObserver}} context
  */
-export function runFrame(context) {
-  // 每个 frame 都有独立的原型，避免改写测试宿主的 EventTarget。
-  Object.assign(context.window, { EventTarget: class extends EventTarget {} });
+export function runFrameWithErrors(context) {
+  // 脚本会改写这两个原型。每个 frame 独立创建，且 window 与全局变量共用同一份。
+  const constructors = {
+    EventTarget: class extends EventTarget {},
+    HTMLAnchorElement: class extends HTMLAnchorElement {},
+  };
+  Object.assign(context.window, constructors);
   const error = vi.fn();
   runInNewContext(script, {
     document: document.implementation.createHTMLDocument(),
     URL,
     HTMLVideoElement,
-    HTMLAnchorElement,
+    ...constructors,
     Element,
     console: { ...console, error },
     ...context,
   });
-  expect(error).not.toHaveBeenCalled();
+  return error;
+}
+
+/** @param {Parameters<typeof runFrameWithErrors>[0]} context */
+export function runFrame(context) {
+  expect(runFrameWithErrors(context)).not.toHaveBeenCalled();
 }
