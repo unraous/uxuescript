@@ -2,7 +2,7 @@
 
 发布入口是 [Release 工作流](../../.github/workflows/release.yml)。推送 `v*` 标签后，先运行共享 CI，再构建 Windows x64 MSI/便携 EXE 与 macOS ARM64 DMG/更新包，发布到 GitHub Release，最后同步 Gitee。
 
-同次发布还会上传 `dist/scripts/core.js` 与 `dist/scripts/uxuescript.user.js` 两份可读脚本，并随其他附件同步至 Gitee。源码在 `injected/`，由 `pnpm build:scripts` 打包为可直接复制执行的单文件；油猴版给课程脚本添加元数据，版本读取 `config/build.json`。桌面端内嵌 `dist/scripts/embedded/` 中的压缩脚本，不作为独立附件上传。当前不接入脚本站自动发布。
+公开脚本附件为 `core.js` 和 `uxuescript.user.js`，随安装包同步至 Gitee。桌面端内嵌的压缩脚本不单独上传。脚本生成方式见[构建指南](build.md#注入脚本)。
 
 ## 发布准备
 
@@ -17,9 +17,9 @@
 发布步骤：
 
 1. 修改 `config/build.json` 的版本，运行 `pnpm sync:config`。
-2. 完成[构建指南](build.md)中的基础检查；安装并验证生成的安装包，覆盖开屏、课程页登录、模型配置保存和正常退出。更新安装流程可用[本地更新测试](../../tests/updater/README.md)验证。
+2. 完成[基础检查和打包](build.md#验证与打包)；安装并验证生成的安装包，覆盖开屏、课程页登录、模型配置保存和正常退出。更新安装流程可用[本地更新测试](../../tests/updater/README.md)验证。
 3. 在 `.github/release-notes/` 下编写对应 `v<版本>.md`，说明本次用户可见变化。
-4. 检查并提交发布所需改动，推送 GitHub，再创建并推送与配置一致的 `v<版本>` 标签。
+4. 检查发布差异，用 `git cz` 提交所需改动，推送 GitHub，再创建并推送与配置一致的 `v<版本>` 标签。
 
 CI 会核对标签与同步后的 Cargo 版本，不匹配则失败。macOS 安装包和更新包会校验应用签名完整性；临时签名不等于 Apple 公证。
 
@@ -36,5 +36,6 @@ GitHub 的 `latest.json` 是分发基准。Gitee 清单使用已上传附件的�
 ## 发布后核对
 
 - 确认 GitHub 与 Gitee 的目标版本、附件和更新清单一致，签名仍对应原更新包。
+- 核对油猴附件的 `@version` 与发布版本一致，并分别通过[控制台和油猴](../backend-free.md)启动，确认课程提示框正常显示。
 - 确认 Gitee 附件可实际下载；本地 mock 不验证镜像服务的大小限制和上传行为。
 - 更新端点按 Gitee、GitHub 顺序检查；选中清单后的下载失败不会自动改用另一个端点。不要把镜像同步成功等同于客户端升级成功。
