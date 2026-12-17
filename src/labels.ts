@@ -12,6 +12,7 @@ const labels = {
   quizReview: { en: "Review Answers", zh: "人工核验" },
   provider: { en: "Provider", zh: "模型供应商" },
   model: { en: "Model", zh: "模型" },
+  global: { en: "Global", zh: "全局" },
   modelConcurrency: { en: "Concurrency", zh: "请求并发数" },
   modelBatchSize: { en: "Batch Size", zh: "每批题数" },
   oldHome: { en: "Old Chaoxing Home", zh: "旧版学习通主页" },

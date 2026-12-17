@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+import VSectionTitle from "@/components/base/VSectionTitle.vue";
 import VInput from "@/components/base/VInput.vue";
 import VSelector from "@/components/base/VSelector.vue";
 import VButton from "@/components/base/VButton.vue";
+import { useConfig } from "@/composables/useConfig";
+import { nonZeroU32 } from "@/composables/useConfig/schemas";
 import { useLLMProviders } from "@/composables/useLLMProviders";
 import { commands } from "@/services/cmds";
 import { showError } from "@/services/errors";
@@ -48,6 +51,18 @@ const testConnection = async () => {
     testing.value = false;
   }
 };
+
+const concurrency = ref("");
+const batchSize = ref("");
+const { load, saveField } = useConfig(
+  commands.general,
+  (general) => {
+    concurrency.value = String(general.concurrency ?? 10);
+    batchSize.value = String(general.batchSize ?? 5);
+  },
+  "全局请求配置操作失败",
+);
+onMounted(load);
 </script>
 
 <template>
@@ -101,6 +116,29 @@ const testConnection = async () => {
           @click="testConnection"
         />
       </div>
+      <VSectionTitle class="element" :text="label('global')" />
+      <VInput
+        id="model-concurrency"
+        v-model="concurrency"
+        pattern="[0-9]*"
+        :label="label('modelConcurrency')"
+        annotation="同时发送的答题请求上限，默认 10。遇到限流后，本次求解会降为串行重试；这与课程设置中的操作等待时间不同。修改从下一次求解生效。"
+        class="element number-input"
+        @change="
+          saveField(commands.setGeneral, 'concurrency', concurrency, nonZeroU32)
+        "
+      />
+      <VInput
+        id="model-batch-size"
+        v-model="batchSize"
+        pattern="[0-9]*"
+        :label="label('modelBatchSize')"
+        annotation="每次请求最多包含的题目数，默认 5。题目较长或包含图片时可减小；数值越大，单次请求的上下文和输出需求越高。修改从下一次求解生效。"
+        class="element number-input"
+        @change="
+          saveField(commands.setGeneral, 'batchSize', batchSize, nonZeroU32)
+        "
+      />
     </div>
   </div>
 </template>
@@ -127,6 +165,10 @@ const testConnection = async () => {
   flex: 0 0 auto;
   height: 17.5%;
   width: 100%;
+}
+
+.number-input :deep(.input-field) {
+  text-align: center;
 }
 
 .test-button {

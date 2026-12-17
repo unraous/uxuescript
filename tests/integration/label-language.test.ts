@@ -4,6 +4,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TheConfigPanel from "@/components/TheConfigPanel.vue";
 import { activeTheme, initializeTheme } from "@/theme";
+import TheAPIPanel from "@/components/TheConfigPanel/TheAPIPanel.vue";
 import TheGeneralPanel from "@/components/TheConfigPanel/TheGeneralPanel.vue";
 import TheCourseConfigPanel from "@/components/TheConfigPanel/TheCourseConfigPanel.vue";
 import { label, loadLabelLanguage, setLabelLanguage } from "@/labels";
@@ -11,6 +12,7 @@ import { label, loadLabelLanguage, setLabelLanguage } from "@/labels";
 const mocks = vi.hoisted(() => ({
   emitTo: vi.fn(),
   providers: vi.fn<typeof commands.providers>(),
+  switchProvider: vi.fn<typeof commands.switchProvider>(),
   currentProvider: vi.fn<typeof commands.currentProvider>(),
   currentTheme: vi.fn<typeof commands.currentTheme>(),
   logLevel: vi.fn<typeof commands.logLevel>().mockResolvedValue("INFO"),
@@ -33,6 +35,8 @@ beforeEach(async () => {
   mocks.setGeneral.mockImplementation(async (next) => {
     config = { ...next };
   });
+  mocks.providers.mockResolvedValue([]);
+  mocks.currentProvider.mockResolvedValue("");
   mocks.options.mockResolvedValue({
     muteWebview: true,
     quizReview: false,
@@ -118,9 +122,12 @@ describe("General settings", () => {
       models: [],
       chosenModel: null,
     }]).mockResolvedValue([]);
-    mocks.general.mockResolvedValueOnce({ labelLanguage: "zh", oldHome: true });
+    await mocks.setGeneral({ labelLanguage: "zh", oldHome: true, batchSize: 8 });
     mocks.confirm.mockResolvedValueOnce(true);
-    mocks.factoryReset.mockResolvedValueOnce(null);
+    mocks.factoryReset.mockImplementationOnce(async () => {
+      await mocks.setGeneral({ labelLanguage: "en" });
+      return null;
+    });
     const panel = mount(TheConfigPanel);
     await flushPromises();
     const key = () =>
@@ -133,6 +140,7 @@ describe("General settings", () => {
     expect(panel.get("#config-tab-3").attributes("aria-selected")).toBe("true");
     expect(panel.get("#old-home-toggle").attributes("aria-checked")).toBe("false");
     expect(key()).toBe("");
+    expect(panel.get<HTMLInputElement>("#model-batch-size").element.value).toBe("5");
     expect(label("factoryReset")).toBe("Factory Reset");
     expect(activeTheme.value).toBe("gentian");
     for (const mask of ["mask", "chaoxing-mask"]) {
@@ -160,6 +168,7 @@ describe("label language", () => {
     const general = mount(TheGeneralPanel);
     const course = mount(TheCourseConfigPanel);
     await flushPromises();
+    expect(general.find("#model-concurrency, #model-batch-size").exists()).toBe(false);
     const speed = course.get('label[for="playing-speed-input"]');
     expect(speed.text()).toBe("Speed Lock");
     const options = await openOptions(general, "Language");
@@ -171,6 +180,42 @@ describe("label language", () => {
     expect(speed.text()).toBe("锁定倍速");
     general.unmount();
     course.unmount();
+  });
+
+  it("keeps global request settings when switching providers", async () => {
+    const providers = ["First", "Second"].map((name) => ({
+      name,
+      protocol: "OpenAIChatCompletions" as const,
+      isCustom: true,
+      baseUrl: `https://${name}.invalid`,
+      apiKey: null,
+      models: [],
+      chosenModel: null,
+    }));
+    mocks.providers.mockResolvedValue(providers);
+    mocks.currentProvider.mockResolvedValueOnce("First").mockResolvedValue("Second");
+    mocks.switchProvider.mockResolvedValue(null);
+    const api = mount(TheAPIPanel);
+    await flushPromises();
+    const concurrency = api.get<HTMLInputElement>("#model-concurrency");
+    const batchSize = api.get<HTMLInputElement>("#model-batch-size");
+    expect(concurrency.element.value).toBe("10");
+    expect(batchSize.element.value).toBe("5");
+    await concurrency.setValue("3");
+    await flushPromises();
+    await batchSize.setValue("7");
+    await flushPromises();
+    mocks.setGeneral.mockClear();
+    const options = await openOptions(api, "Provider");
+    await options.find((item) => item.text() === "Second")!.trigger("click");
+    await flushPromises();
+    expect(mocks.switchProvider).toHaveBeenCalledWith("Second");
+    expect(api.get<HTMLInputElement>('input[placeholder^="https"]').element.value)
+      .toBe(providers[1].baseUrl);
+    expect(concurrency.element.value).toBe("3");
+    expect(batchSize.element.value).toBe("7");
+    expect(mocks.setGeneral).not.toHaveBeenCalled();
+    api.unmount();
   });
 
   it("keeps request settings when changing language and preserves language when editing settings", async () => {
@@ -187,23 +232,26 @@ describe("label language", () => {
         batchSize: next.batchSize ?? 5,
       };
     });
-    const general = mount(TheGeneralPanel);
+    const api = mount(TheAPIPanel);
     await flushPromises();
     expect(
-      general.get<HTMLInputElement>("#model-concurrency").element.value,
+      api.get<HTMLInputElement>("#model-concurrency").element.value,
     ).toBe("3");
     expect(
-      general.get<HTMLInputElement>("#model-batch-size").element.value,
+      api.get<HTMLInputElement>("#model-batch-size").element.value,
     ).toBe("4");
+    const heading = api.get('[role="heading"]');
+    expect(heading.attributes("aria-label")).toBe("Global");
     await setLabelLanguage("zh");
+    expect(heading.attributes("aria-label")).toBe("全局");
     expect(config).toEqual({
       labelLanguage: "zh",
       concurrency: 3,
       batchSize: 4,
     });
-    await general.get("#model-concurrency").setValue("2");
+    await api.get("#model-concurrency").setValue("2");
     await flushPromises();
-    await general.get("#model-batch-size").setValue("6");
+    await api.get("#model-batch-size").setValue("6");
     await flushPromises();
     expect(config).toEqual({
       labelLanguage: "zh",
@@ -215,7 +263,7 @@ describe("label language", () => {
       ["model-concurrency", "2"],
       ["model-batch-size", "6"],
     ]) {
-      const input = general.get<HTMLInputElement>(`#${id}`);
+      const input = api.get<HTMLInputElement>(`#${id}`);
       for (const value of ["", "0", "4294967296"]) {
         await input.setValue(value);
         await flushPromises();
@@ -224,20 +272,20 @@ describe("label language", () => {
     }
     expect(mocks.setGeneral).not.toHaveBeenCalled();
     expect(mocks.error).toHaveBeenCalled();
-    await general.get("#model-concurrency").setValue("4294967295");
+    await api.get("#model-concurrency").setValue("4294967295");
     await flushPromises();
     expect(config.concurrency).toBe(4294967295);
     mocks.setGeneral.mockRejectedValueOnce(new Error("failed"));
-    await general.get("#model-batch-size").setValue("7");
+    await api.get("#model-batch-size").setValue("7");
     await flushPromises();
     expect(
-      general.get<HTMLInputElement>("#model-batch-size").element.value,
+      api.get<HTMLInputElement>("#model-batch-size").element.value,
     ).toBe("6");
-    general.unmount();
+    api.unmount();
   });
 
   it("rejects fractional input before saving or showing an error", async () => {
-    const wrapper = mount(TheGeneralPanel);
+    const wrapper = mount(TheAPIPanel);
     await flushPromises();
     const input = wrapper.get<HTMLInputElement>("#model-concurrency");
     const previous = input.element.value;
