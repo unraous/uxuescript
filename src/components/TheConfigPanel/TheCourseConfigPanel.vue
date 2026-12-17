@@ -36,7 +36,7 @@ onMounted(load);
   <div class="course-config-panel">
     <div
       v-if="options"
-      class="settings-container"
+      class="settings-container custom-scrollbar"
     >
       <VToggle
         v-if="oldHome !== undefined"
@@ -115,12 +115,18 @@ onMounted(load);
 }
 .settings-container {
   flex: 1;
+  min-height: 0;
   display: flex;
-  gap: 5%;
   flex-direction: column;
+  gap: 5%;
+  padding: 0 5%;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 .option {
-  flex: 1;
+  flex: 0 0 auto;
+  height: 17.5%;
+  width: 100%;
 }
 .speed-input :deep(.input-field) {
   text-align: center;
