@@ -106,6 +106,7 @@ describe("checkForUpdates", () => {
       vi.mocked(commands.confirm).mockResolvedValue(true);
       vi.mocked(commands.downloadUpdate).mockResolvedValue(false);
       await checkForUpdates("2.1.4");
+      expect(commands.downloadUpdate).toHaveBeenCalledWith(update.rid);
       expect(relaunch).not.toHaveBeenCalled();
       expect(showError).not.toHaveBeenCalled();
       expect(mocks.closeResource).toHaveBeenCalledOnce();

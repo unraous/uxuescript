@@ -10,7 +10,6 @@ function setup(cd = null, random = 0.5) {
   const setTimeout = vi.spyOn(window, "setTimeout");
   config.switchingCd = cd;
   return {
-    sleep,
     cooldown,
     resolveInteractiveQuizAnswer,
     fetch,
@@ -47,8 +46,12 @@ describe("course cooldown", () => {
     expect(api.setTimeout).toHaveBeenCalledWith(expect.any(Function), expected);
     await vi.runAllTimersAsync();
     await waiting;
-    const fixed = api.sleep(750);
-    expect(api.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 750);
+  });
+  it("keeps fixed waits independent of the configured cooldown", async () => {
+    vi.useFakeTimers();
+    const api = setup(2, 0);
+    const fixed = sleep(750);
+    expect(api.setTimeout).toHaveBeenCalledWith(expect.any(Function), 750);
     await vi.runAllTimersAsync();
     await fixed;
   });

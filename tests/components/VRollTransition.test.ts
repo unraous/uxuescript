@@ -2,7 +2,7 @@ import { mount } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import VRollTransition from "@/components/base/VRollTransition.vue";
 
-it("keeps the outgoing text visible and settles on the latest value after rapid changes", async () => {
+it("settles on the latest value when animation events are missing", async () => {
   vi.useFakeTimers();
   const wrapper = mount(VRollTransition, {
     props: { value: "Course" },

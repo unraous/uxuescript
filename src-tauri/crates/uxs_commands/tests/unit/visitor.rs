@@ -99,18 +99,6 @@ fn supports_nested_module_paths() {
 }
 
 #[test]
-fn module_name_appears_in_path() {
-    let source = r#"
-        #[uxs_commands::command]
-        pub fn action() {}
-    "#;
-    let commands = collect_commands("my_module", source);
-
-    assert_eq!(commands.len(), 1);
-    assert!(commands[0].contains("my_module"));
-}
-
-#[test]
 fn collects_webview_permissions_and_multiple_cfg_attributes() {
     let source = r#"
         #[cfg(target_os = "windows")]

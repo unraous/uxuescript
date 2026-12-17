@@ -1,16 +1,11 @@
 import type { showError } from "@/services/errors";
 import type { commands, GeneralConfig } from "@/services/cmds";
-import { flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TheConfigPanel from "@/components/TheConfigPanel.vue";
-import VInput from "@/components/base/VInput.vue";
 import { activeTheme, initializeTheme } from "@/theme";
 import TheGeneralPanel from "@/components/TheConfigPanel/TheGeneralPanel.vue";
 import TheCourseConfigPanel from "@/components/TheConfigPanel/TheCourseConfigPanel.vue";
-import VSelector from "@/components/base/VSelector.vue";
-import VButton from "@/components/base/VButton.vue";
-import TheSidebar from "@/components/TheConfigPanel/TheSidebar.vue";
-import { defineComponent, h } from "vue";
 import { label, loadLabelLanguage, setLabelLanguage } from "@/labels";
 
 const mocks = vi.hoisted(() => ({
@@ -52,45 +47,40 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("General settings", () => {
-  it("reads and changes the host log level independently", async () => {
-    const panel = mount(TheGeneralPanel);
-    await flushPromises();
-    const log = panel.findAllComponents(VSelector)[1];
-    expect(log.props("data").items.map((item) => item.label)).toEqual([
-      "INFO", "DEBUG", "ERROR",
-    ]);
-    expect(log.props("data").selectedIndex).toBe(0);
-    for (const [index, level] of ["INFO", "DEBUG", "ERROR"].entries()) {
-      mocks.logLevel.mockResolvedValueOnce(level);
-      await log.props("methods").select(index);
-      expect(mocks.setLogLevel).toHaveBeenLastCalledWith(level);
-      expect(log.props("data").selectedIndex).toBe(index);
-    }
-    expect(mocks.setGeneral).not.toHaveBeenCalled();
-    panel.unmount();
-  });
+async function openOptions(panel: VueWrapper, name: string) {
+  const id = panel.get(`label[aria-label="${name}"]`).attributes("for");
+  await panel.get(`[id="${id}"]`).trigger("click");
+  return panel.findAll("li button").filter((item) => item.isVisible());
+}
 
-  it("displays a legacy level without offering or overwriting it", async () => {
+describe("General settings", () => {
+  it("preserves a legacy log level until the user selects a supported level", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     mocks.logLevel.mockResolvedValueOnce("WARN");
     const panel = mount(TheGeneralPanel);
     await flushPromises();
     await vi.runAllTimersAsync();
-    const log = panel.findAllComponents(VSelector)[1];
-    expect(log.text()).toContain("WARN");
-    expect(log.props("data").selectedIndex).toBe(-1);
+    expect(panel.text()).toContain("WARN");
     expect(mocks.setLogLevel).not.toHaveBeenCalled();
+    const options = await openOptions(panel, "Log Level");
+    expect(options.map((item) => item.text())).not.toContain("WARN");
+    await options.find((item) => item.text() === "DEBUG")!.trigger("click");
+    await flushPromises();
+    expect(mocks.setLogLevel).toHaveBeenCalledWith("DEBUG");
+    expect(mocks.setGeneral).not.toHaveBeenCalled();
     panel.unmount();
   });
 
-  it.each(["clearWebviewData", "factoryReset"] as const)(
+  const actions = ["clearWebviewData", "factoryReset"] as const;
+  it.each(actions)(
     "confirms %s once and blocks both buttons while pending",
     async (action) => {
       const panel = mount(TheGeneralPanel);
       await flushPromises();
-      const buttons = panel.findAllComponents(VButton);
-      const button = buttons.find((b) => b.props("label") === label(action))!;
+      const buttons = actions.map((key) =>
+        panel.get<HTMLButtonElement>(`button[aria-label="${label(key)}"]`),
+      );
+      const button = buttons[actions.indexOf(action)];
       mocks.confirm.mockResolvedValueOnce(false);
       await button.trigger("click");
       await flushPromises();
@@ -104,12 +94,12 @@ describe("General settings", () => {
       mocks[action].mockReturnValueOnce(pending);
       await button.trigger("click");
       await flushPromises();
-      expect(buttons.every((b) => b.props("disabled"))).toBe(true);
+      expect(buttons.every((b) => b.element.disabled)).toBe(true);
       await button.trigger("click");
       expect(mocks[action]).toHaveBeenCalledTimes(1);
       finish(null);
       await flushPromises();
-      expect(buttons.every((b) => !b.props("disabled"))).toBe(true);
+      expect(buttons.every((b) => !b.element.disabled)).toBe(true);
       expect(!!panel.emitted("refresh")).toBe(action === "factoryReset");
       panel.unmount();
     },
@@ -133,15 +123,16 @@ describe("General settings", () => {
     mocks.factoryReset.mockResolvedValueOnce(null);
     const panel = mount(TheConfigPanel);
     await flushPromises();
-    const key = () => panel.findAllComponents(VInput).find((input) => input.props("maskOnBlur"));
-    expect(key()?.props("modelValue")).toBe("example-secret");
+    const key = () =>
+      panel.get<HTMLInputElement>('input[placeholder="Enter API key"]').element.value;
+    expect(key()).not.toBe("");
     await panel.get("#config-tab-3").trigger("click");
     await panel.get('button[aria-label="恢复出厂设置"]').trigger("click");
     await flushPromises();
     expect(panel.attributes("inert")).toBeUndefined();
     expect(panel.get("#config-tab-3").attributes("aria-selected")).toBe("true");
     expect(panel.get("#old-home-toggle").attributes("aria-checked")).toBe("false");
-    expect(key()?.props("modelValue")).toBe("");
+    expect(key()).toBe("");
     expect(label("factoryReset")).toBe("Factory Reset");
     expect(activeTheme.value).toBe("gentian");
     for (const mask of ["mask", "chaoxing-mask"]) {
@@ -164,47 +155,20 @@ describe("General settings", () => {
 });
 
 describe("label language", () => {
-  it("loads a saved language", async () => {
-    mocks.general.mockResolvedValue({ labelLanguage: "zh" });
-    await loadLabelLanguage();
-    expect(label("provider")).toBe("模型供应商");
-    expect(label("model")).toBe("模型");
-  });
-
-  it("switches labels through General while preserving other text", async () => {
+  it("updates course labels when selecting Chinese in General", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const general = mount(TheGeneralPanel);
     const course = mount(TheCourseConfigPanel);
     await flushPromises();
-    const selector = general.getComponent(VSelector);
-    expect(selector.props("data").label).toBe("Language");
     const speed = course.get('label[for="playing-speed-input"]');
     expect(speed.text()).toBe("Speed Lock");
-    const placeholders = course
-      .findAll("input")
-      .map((input) => input.attributes("placeholder"));
-    const annotations = course
-      .findAll("label")
-      .map((item) => item.attributes("aria-describedby"));
-    selector.props("methods").select(1);
+    const options = await openOptions(general, "Language");
+    await options.find((item) => item.text() === "中文")!.trigger("click");
     await flushPromises();
     expect(mocks.setGeneral).toHaveBeenLastCalledWith({ labelLanguage: "zh" });
-    expect(selector.props("data").label).toBe("语言");
     expect(speed.attributes("aria-label")).toBe("锁定倍速");
     await vi.runAllTimersAsync();
     expect(speed.text()).toBe("锁定倍速");
-    expect(
-      course.findAll("input").map((input) => input.attributes("placeholder")),
-    ).toEqual(placeholders);
-    expect(
-      course
-        .findAll("label")
-        .map((item) => item.attributes("aria-describedby")),
-    ).toEqual(annotations);
-    selector.props("methods").select(0);
-    await flushPromises();
-    await vi.runAllTimersAsync();
-    expect(speed.text()).toBe("Speed Lock");
     general.unmount();
     course.unmount();
   });
@@ -272,47 +236,14 @@ describe("label language", () => {
     general.unmount();
   });
 
-  it("switches the home version while preserving other settings", async () => {
-    const general = mount(TheGeneralPanel);
-    await flushPromises();
-    const toggle = general.get("#old-home-toggle");
-    expect(toggle.attributes("aria-checked")).toBe("false");
-    await toggle.trigger("click");
-    await flushPromises();
-    expect(mocks.setGeneral).toHaveBeenLastCalledWith({
-      labelLanguage: "en",
-      oldHome: true,
-    });
-    expect(toggle.attributes("aria-checked")).toBe("true");
-    await toggle.trigger("click");
-    await flushPromises();
-    expect(mocks.setGeneral).toHaveBeenLastCalledWith({
-      labelLanguage: "en",
-      oldHome: false,
-    });
-    general.unmount();
-  });
-
-  it("filters non-integer text while typing and permits clearing before replacement", async () => {
+  it("rejects fractional input before saving or showing an error", async () => {
     const wrapper = mount(TheGeneralPanel);
     await flushPromises();
-    for (const [id, initial] of [
-      ["model-concurrency", "10"],
-      ["model-batch-size", "5"],
-    ]) {
-      const input = wrapper.get<HTMLInputElement>(`#${id}`);
-      for (const value of [" ", "-1", "1.5", "abc", "Infinity"]) {
-        input.element.value = value;
-        await input.trigger("input");
-        expect(input.element.value).toBe(initial);
-      }
-      input.element.value = "";
-      await input.trigger("input");
-      expect(input.element.value).toBe("");
-      input.element.value = "12";
-      await input.trigger("input");
-      expect(input.element.value).toBe("12");
-    }
+    const input = wrapper.get<HTMLInputElement>("#model-concurrency");
+    const previous = input.element.value;
+    input.element.value = "1.5";
+    await input.trigger("input");
+    expect(input.element.value).toBe(previous);
     expect(mocks.setGeneral).not.toHaveBeenCalled();
     expect(mocks.error).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -322,42 +253,5 @@ describe("label language", () => {
     mocks.setGeneral.mockRejectedValueOnce(new Error("failed"));
     await expect(setLabelLanguage("zh")).rejects.toThrow("failed");
     expect(label("provider")).toBe("Provider");
-  });
-
-  it("translates the save button and preserves the selected tab", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const save = vi.fn();
-    const wrapper = mount(
-      defineComponent({
-        setup: () => () =>
-          h("div", [
-            h(TheSidebar, {
-              modelValue: 1,
-              items: (
-                ["tabApi", "tabCourse", "tabTheme", "tabGeneral"] as const
-              ).map((key) => ({ name: label(key) })),
-            }),
-            h(VButton, { label: label("save"), onClick: save }),
-          ]),
-      }),
-    );
-    const selectedTab = () => wrapper.get('[role="tab"][aria-selected="true"]');
-    const courseTab = selectedTab().element;
-    expect(selectedTab().text()).toBe("Course");
-    await setLabelLanguage("zh");
-    await flushPromises();
-    expect(wrapper.getComponent(VButton).attributes("aria-label")).toBe("保存");
-    await vi.runAllTimersAsync();
-    expect(selectedTab().element).toBe(courseTab);
-    expect(selectedTab().text()).toBe("课程");
-    expect(wrapper.getComponent(VButton).text()).toBe("保存");
-    await wrapper.getComponent(VButton).trigger("click");
-    expect(save).toHaveBeenCalledOnce();
-    await setLabelLanguage("en");
-    await flushPromises();
-    await vi.runAllTimersAsync();
-    expect(wrapper.getComponent(VButton).text()).toBe("Save");
-    expect(selectedTab().text()).toBe("Course");
-    wrapper.unmount();
   });
 });

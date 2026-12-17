@@ -127,16 +127,25 @@ describe("chapter quiz submission loop", () => {
     expect(answerPage).toHaveBeenCalledOnce();
     expect(flow.attempts).toEqual(["A"]);
   });
-  it("uses the grading feedback on an already failed page", async () => {
+  it("uses feedback to correct the first question and preserve the second", async () => {
     const page = quizPage(true, "A");
-    const answer = page.createElement("div");
-    answer.className = "answerCon";
-    answer.textContent = "A";
-    page.querySelector(".newAnswerBx").append(answer);
+    // Without feedback, trial mode changes the last question first.
+    const second = quizPage(true, "A").querySelector(".singleQuesId");
+    second.querySelector(".marking_cuo").className = "marking_dui";
+    page.querySelector(".btnSubmit").before(second);
+    for (const box of page.querySelectorAll(".newAnswerBx")) {
+      const answer = page.createElement("div");
+      answer.className = "answerCon";
+      answer.textContent = "A";
+      box.append(answer);
+    }
     const flow = setup([page]);
     await flow.run();
     expect(answerPage).not.toHaveBeenCalled();
     expect(flow.attempts).toEqual(["B"]);
+    expect(second.querySelector(".check_answer").getAttribute("data")).toBe(
+      "A",
+    );
   });
   it("starts with retry when the page is already failed", async () => {
     const flow = setup([quizPage(true, "A")]);

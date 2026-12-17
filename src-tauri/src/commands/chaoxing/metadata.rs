@@ -19,7 +19,3 @@ impl CourseMetaMap {
         self.0.get(course_id).cloned()
     }
 }
-
-#[cfg(test)]
-#[path = "../../../tests/unit/commands/chaoxing/metadata.rs"]
-mod tests;

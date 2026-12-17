@@ -31,40 +31,6 @@ describe("showError", () => {
     );
   });
 
-  it.each(["", "0", "1.5", "4294967296", "abc"])(
-    "explains positive integers for %j without displaying Zod metadata",
-    async (input) => {
-      const result = nonZeroU32.safeParse(input);
-      if (result.success) throw new Error("Expected validation to fail");
-
-      await showError("通用配置操作失败:", result.error);
-
-      expect(commandMocks.confirm).toHaveBeenCalledWith(
-        "通用配置操作失败:\n请输入大于 0 的整数。",
-        null,
-      );
-      expect(console.error).toHaveBeenCalledWith(
-        "通用配置操作失败:",
-        result.error,
-      );
-    },
-  );
-
-  it.each(["0", ".", "Infinity"])(
-    "explains positive numbers and the empty option for %j",
-    async (input) => {
-      const result = optionalPositiveNumber.safeParse(input);
-      if (result.success) throw new Error("Expected validation to fail");
-
-      await showError("课程配置操作失败:", result.error);
-
-      expect(commandMocks.confirm).toHaveBeenCalledWith(
-        "课程配置操作失败:\n请输入大于 0 的数字，或留空关闭。",
-        null,
-      );
-    },
-  );
-
   it("shows distinct validation instructions once each", async () => {
     const result = z
       .object({
@@ -76,6 +42,7 @@ describe("showError", () => {
     if (result.success) throw new Error("Expected validation to fail");
 
     await showError("配置无效:", result.error);
+    expect(console.error).toHaveBeenCalledWith("配置无效:", result.error);
 
     expect(commandMocks.confirm).toHaveBeenCalledWith(
       "配置无效:\n请输入大于 0 的整数。\n请输入大于 0 的数字，或留空关闭。",

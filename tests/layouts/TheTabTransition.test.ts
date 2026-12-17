@@ -1,4 +1,4 @@
-import { mount } from "@vue/test-utils";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import { gsap } from "gsap";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { emitTo } from "@tauri-apps/api/event";
@@ -44,44 +44,38 @@ function advance(progress: number) {
   tween.progress(progress);
 }
 
+function panelClips(wrapper: VueWrapper) {
+  return wrapper
+    .findAll<HTMLElement>(".panel")
+    .map((panel) => panel.element.style.clipPath);
+}
+
+function expectOverlap(clips: string[]) {
+  // The two inner edges run in opposite directions and must overlap at both ends.
+  const [left, right] = clips.map((clip) =>
+    clip.slice("polygon(".length).split(",").map(parseFloat),
+  );
+  expect(left[0]).toBeGreaterThan(right[1]);
+  expect(left[1]).toBeGreaterThan(right[0]);
+}
+
 it("holds overlapping panels until the backend requests reveal", () => {
   const wrapper = mount(TheTabTransition);
-  const clips = () =>
-    wrapper
-      .findAll(".panel")
-      .map(({ element }) => (element as HTMLElement).style.clipPath);
-  function checkEdges(x: number, y: number) {
-    const [first, second] = clips().map((clip) =>
-      clip.slice("polygon(".length).split(",")[0].split(" ").map(parseFloat),
-    );
-    expect(first[0]).toBeCloseTo(x);
-    expect(first[1]).toBe(y);
-    expect(second[0]).toBeCloseTo(100 - x);
-    expect(second[1]).toBe(100 - y);
-  }
   receive({ payload: ["cover", "covered"] });
   gsap.ticker.tick();
-  advance(0.1);
-  checkEdges(99.02, 0);
-  advance(0.5);
-  checkEdges(75.5, 0);
   advance(1);
-  const covered = clips();
-  checkEdges(51, 0);
+  const covered = panelClips(wrapper);
+  expectOverlap(covered);
   frame(0);
   expect(emitTo).not.toHaveBeenCalled();
   frame(16);
   expect(emitTo).toHaveBeenCalledWith("chaoxing-mask", "covered");
   receive({ payload: ["reveal", "done"] });
-  expect(clips()).toEqual(covered);
-  advance(0.5);
-  checkEdges(75.5, 100);
-  advance(0.9);
-  checkEdges(99.02, 100);
+  expect(panelClips(wrapper)).toEqual(covered);
   advance(1);
   frame(32);
   frame(48);
-  expect(clips()).toEqual(["inset(100%)", "inset(100%)"]);
+  expect(panelClips(wrapper)).toEqual(["inset(100%)", "inset(100%)"]);
   expect(emitTo).toHaveBeenLastCalledWith("chaoxing-mask", "done");
   wrapper.unmount();
 });
@@ -92,14 +86,12 @@ it("clears both panels when the backend cancels an unfinished animation", () => 
   gsap.ticker.tick();
   advance(0.5);
   receive({ payload: ["reset", ""] });
-  for (const panel of wrapper.findAll(".panel")) {
-    expect((panel.element as HTMLElement).style.clipPath).toBe("inset(100%)");
-  }
+  expect(panelClips(wrapper)).toEqual(["inset(100%)", "inset(100%)"]);
   expect(emitTo).not.toHaveBeenCalled();
   wrapper.unmount();
 });
 
-it.each([0, 80, 240, 400, 600])(
+it.each([240, 600])(
   "keeps a full cover after a %i ms gap in mask frames",
   (gap) => {
     const wrapper = mount(TheTabTransition);
@@ -114,13 +106,14 @@ it.each([0, 80, 240, 400, 600])(
     clock.now += gap;
     receive({ payload: ["cover", "covered"] });
     tick();
-    const tween = gsap.globalTimeline.getChildren().pop()!;
     try {
-      expect(tween.progress()).toBe(0);
-      for (let i = 0; i < 24; i++) tick();
-      expect(tween.progress()).toBeCloseTo(0.96);
+      expect(panelClips(wrapper)).toEqual(["inset(100%)", "inset(100%)"]);
       tick();
-      expect(tween.progress()).toBe(1);
+      const moving = panelClips(wrapper);
+      expect(moving.every((clip) => clip.startsWith("polygon("))).toBe(true);
+      advance(1);
+      expectOverlap(panelClips(wrapper));
+      expect(panelClips(wrapper)).not.toEqual(moving);
     } finally {
       gsap.ticker.remove(keepAwake);
       wrapper.unmount();

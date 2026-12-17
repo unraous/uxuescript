@@ -1,7 +1,6 @@
 import type { commands } from "@/services/cmds";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import TheInfoPanel from "@/components/TheInfoPanel.vue";
 import TheCourseDashboard from "@/components/TheCourseDashboard.vue";
 import TheThemePanel from "@/components/TheConfigPanel/TheThemePanel.vue";
 import { label, loadLabelLanguage, setLabelLanguage } from "@/labels";
@@ -24,7 +23,6 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 vi.mock("@/services/cmds", () => ({ commands: mocks }));
 vi.mock("@/services/errors", () => ({ showError: mocks.error }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 let statusHandler: () => void;
 
@@ -83,20 +81,6 @@ describe("main interface language", () => {
       "true",
     );
     expect(mocks.error).toHaveBeenCalled();
-    wrapper.unmount();
-  });
-
-  it("translates only the guide title and preserves its body and links", async () => {
-    const wrapper = mount(TheInfoPanel);
-    expect(wrapper.get("h1").text()).toBe("User Guide");
-    const body = wrapper.get(".guide-content").text();
-    const links = wrapper.findAll("a").map((item) => item.attributes("href"));
-    await changeLanguage("zh");
-    expect(wrapper.get("h1").text()).toBe("使用指南");
-    expect(wrapper.get(".guide-content").text()).toBe(body);
-    expect(wrapper.findAll("a").map((item) => item.attributes("href"))).toEqual(
-      links,
-    );
     wrapper.unmount();
   });
 

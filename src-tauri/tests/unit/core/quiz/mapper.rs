@@ -3,19 +3,9 @@ use serde_json::to_value;
 use std::collections::HashMap;
 
 #[test]
-fn test_map_basic() {
-    let mut font_map = HashMap::new();
-    font_map.insert('a', 'x');
-    font_map.insert('b', 'y');
-    let out = map("abc", &font_map);
-    assert_eq!(out, "xyc");
-}
-
-#[test]
-fn test_map_unmapped_chars_unchanged() {
-    let font_map = HashMap::new();
-    let out = map("héllo", &font_map);
-    assert_eq!(out, "héllo");
+fn maps_known_characters_and_preserves_other_unicode() {
+    let font_map = HashMap::from([('a', 'x'), ('b', 'y')]);
+    assert_eq!(map("aéb", &font_map), "xéy");
 }
 
 #[test]

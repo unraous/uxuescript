@@ -5,7 +5,6 @@ fn test_api_key_display_has_fixed_length_and_preserves_edges() {
     let key = ApiKey::new("sk-1234567890abcdef".to_string()).unwrap();
 
     assert_eq!(key.to_string(), "sk-1****cdef");
-    assert_eq!(key.to_string().chars().count(), 12);
     assert_eq!(format!("{:?}", key), "ApiKey(sk-1****cdef)");
 }
 

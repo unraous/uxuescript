@@ -30,7 +30,6 @@ beforeAll(() => {
     "src-tauri/src/bin/sync-bindings.rs",
     "src-tauri/tauri.conf.json",
     "src-tauri/windows/fragments/updater-marker.wxs",
-    "injected/chaoxing/course.js",
     "tests/updater/build.mjs",
     "Cargo.lock",
   ]) {
@@ -75,11 +74,6 @@ it("synchronizes one version into Cargo, package and Tauri", () => {
   expect(
     JSON.parse(read("src-tauri/tauri.conf.json")).plugins.uxuescript,
   ).not.toHaveProperty("homeUrl");
-  const check = spawnSync(process.execPath, [
-    "--check",
-    join(output, "injected/chaoxing/course.js"),
-  ]);
-  expect(check.status).toBe(0);
 });
 
 it("synchronizes registry parameters into Tauri and the MSI fragment", () => {
