@@ -1,6 +1,6 @@
 import { runFrame } from "./frame.js";
 import { flushPromises } from "@vue/test-utils";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { main } from "@injected/chaoxing/classroom-mute.js";
 import { invoke } from "@injected/utils/backend.js";
 
@@ -9,7 +9,13 @@ const backend = vi.hoisted(() => ({
 }));
 vi.mock("@injected/utils/backend.js", () => backend);
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 it("uses the configured mute setting and still returns after playback", async () => {
+  const audioSession = { type: "auto" };
+  vi.stubGlobal("navigator", { audioSession });
   backend.invoke.mockResolvedValue({ muteWebview: true });
   document.body.innerHTML = '<video id="myVideo"></video>';
   const video = document.querySelector("video");
@@ -18,6 +24,7 @@ it("uses the configured mute setting and still returns after playback", async ()
   main();
   document.dispatchEvent(new Event("DOMContentLoaded"));
   await flushPromises();
+  expect(audioSession.type).toBe("ambient");
   expect(video.volume).toBe(0.0001);
   expect(video.muted).toBe(true);
   expect(video.defaultMuted).toBe(true);
@@ -48,14 +55,17 @@ it("uses the configured mute setting and still returns after playback", async ()
         origin: "https://k.chaoxing.com",
       }),
     );
+  audioSession.type = "auto";
   request();
   await flushPromises();
+  expect(audioSession.type).toBe("ambient");
   expect(reply).toHaveBeenCalledWith(
     "uxue-classroom-mute",
     "https://k.chaoxing.com",
   );
 
   backend.invoke.mockResolvedValue({ muteWebview: false });
+  audioSession.type = "auto";
   reply.mockClear();
   request();
   await flushPromises();
@@ -65,6 +75,7 @@ it("uses the configured mute setting and still returns after playback", async ()
   document.dispatchEvent(new Event("DOMContentLoaded"));
   await flushPromises();
   expect(unmuted.muted).toBe(false);
+  expect(audioSession.type).toBe("auto");
   expect(unmuted.volume).toBe(1);
   unmuted.volume = 0.5;
   unmuted.dispatchEvent(new Event("volumechange"));

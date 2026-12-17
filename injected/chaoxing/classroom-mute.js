@@ -9,7 +9,10 @@ const muteMessage = "uxue-classroom-mute";
 /** @param {() => void} mute */
 const muteIfEnabled = async (mute) => {
   await config.loadFromBackend();
-  if (config.muteVideo) mute();
+  if (config.muteVideo) {
+    if (navigator.audioSession) navigator.audioSession.type = "ambient";
+    mute();
+  }
 };
 
 /** 课堂回看页的播放器随页面加载，其他页面无需处理。 */

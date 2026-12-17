@@ -53,6 +53,9 @@ ${guidance}
     await emit.cancelled();
     return;
   }
+  // 环境音让 WebKit 跳过 AirPods 路由仲裁，同时保留后台播放所需的低音量。
+  if (config.muteVideo && navigator.audioSession)
+    navigator.audioSession.type = "ambient";
   preserveFocusState();
 
   await emit.started();

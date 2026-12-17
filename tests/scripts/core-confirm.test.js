@@ -24,6 +24,22 @@ async function setup(invoke) {
 }
 
 describe("course confirmation", () => {
+  it.each([
+    [true, "ambient"],
+    [false, "auto"],
+  ])(
+    "sets the audio session according to muteWebview=%s",
+    async (muteWebview, expected) => {
+      const audioSession = { type: "auto" };
+      vi.stubGlobal("navigator", { audioSession });
+      const page = await setup(async (command) =>
+        command === "options" ? { muteWebview } : true,
+      );
+      await page.run;
+      expect(audioSession.type).toBe(expected);
+    },
+  );
+
   it("passes extended confirmation options to the backend", async () => {
     vi.resetModules();
     const invoke = vi.fn().mockResolvedValue(true);
@@ -61,6 +77,7 @@ describe("course confirmation", () => {
 
   it("uses native confirmations for both course start and completion", async () => {
     vi.resetModules();
+    vi.stubGlobal("navigator", {});
     vi.stubGlobal("__TAURI_INTERNALS__", undefined);
     const nativeConfirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const { main } = await import("@injected/chaoxing/course.js");
