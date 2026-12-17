@@ -23,7 +23,7 @@ Read only the sections that apply to the current task. The repository-wide rules
 
 ## Standalone Script Contract
 
-- `src-tauri/src/scripts/core.js` is intentionally one self-contained delivery artifact: it must work both by direct browser-console copy/injection and by Tauri `include_str!` plus WebView `eval`. Do not introduce imports or splitting that breaks direct-copy execution. Judge its internal boundaries and behavior, not its physical file count.
+- Source modules in `injected/` may use imports. Each bundled entry must run independently. Keep `dist/scripts/core.js` directly executable by pasting it into the browser console. Tauri embeds the minified builds from `dist/scripts/embedded/` through `include_script!`. See the [build guide](../docs/development/build.md).
 - Preserve progressive enhancement: without Tauri, the script uses defaults and handles supported non-Quiz tasks; with Tauri, it gains configuration, Quiz solving, and status IPC. This dual mode predates the Tauri rewrite and is a product contract inherited from `uXuexitongJS`.
 - Chaoxing DOM dependence is inherent to third-party page automation. Assess selector isolation, waits, iframe transitions, and failure boundaries rather than treating DOM dependence itself as a defect.
 
@@ -34,20 +34,11 @@ Read only the sections that apply to the current task. The repository-wide rules
 
 ## Review and Reporting
 
-- Use evidence in this order: current code and worktree; normal-user call paths and runtime logs; Git history and prior implementations; generic framework conventions. Prefer observed event order over assumed Vue, Tauri, or WebView lifecycle behavior.
-- A static possibility is only a candidate issue. Establish reachability, frequency, and impact before calling it a normal-use reliability problem.
-- Classify findings before judging them:
-  - **Current normal-path defect:** reachable in ordinary use now.
-  - **Exceptional-path risk:** requires a failure, unusual concurrency, invalid state, or rare environment.
-  - **Completion or migration gap:** planned or previously implemented behavior not yet restored.
-  - **Intentional tradeoff or product constraint:** preserves a required delivery or compatibility property.
-  - **Removed experiment or historical regression:** historical evidence, not a current defect.
-  - **Cross-version capability gap:** repeatedly absent across versions with no contrary design evidence.
-  Do not use completion gaps, deliberate constraints, or removed experiments as evidence of poor current runtime quality.
-- Keep feature completeness separate from code quality; current code quality from author capability; normal-use reliability from defensive hardening; AI-assisted volume from technical ownership; and file splitting from logical modularity or delivery requirements.
-- When assessing project evolution or author capability, inspect Git history and, when available, `../uXuexitongJS`. Do not infer inability from one in-progress snapshot. Large diffs or deleted code do not alone prove expensive failed experimentation.
-- README, release notes, and public documentation may be deferred until release; assess them against the actual project stage and historical workflow.
-- Lead with verified behavior and evidence, not a score or generic checklist. State uncertainty where intent, runtime reachability, or historical cost cannot be proven; do not manufacture weaknesses for balance. Treat claims about age, seniority, rarity, or growth rate as inferences, not repository facts.
+- Check the worktree, normal call paths and runtime logs before relying on history or framework conventions. Use observed event order for lifecycle claims.
+- Establish reachability, frequency and impact before calling a finding a normal-use defect. Identify exceptional triggers separately. Distinguish unfinished migrations, intentional constraints and removed experiments from current defects.
+- Assess feature completeness separately from code quality, and technical ownership separately from AI-assisted volume. Judge modularity by responsibilities and delivery constraints. Evaluate public documentation against the release stage and historical workflow.
+- For project evolution or author assessments, inspect Git history and `../uXuexitongJS` when available. A cross-version capability gap requires repeated absence with no contrary design evidence. A snapshot or large deletion alone cannot establish inability or wasted effort.
+- Lead with observed behavior and evidence. Label inferences about intent, historical cost, age, seniority, rarity or growth. Avoid speculative weaknesses added for balance.
 
 ## Zed and Agent Environment
 
