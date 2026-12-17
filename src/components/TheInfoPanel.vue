@@ -4,6 +4,25 @@ import { showError } from "@/services/errors";
 import { label } from "@/labels";
 import VRollTransition from "@/components/base/VRollTransition.vue";
 
+const steps = [
+  {
+    title: "配置模型",
+    description: "在 Configuration → API 中选择供应商与模型，填写所需密钥并保存。仅处理视频、音频和 PDF 可跳过。",
+  },
+  {
+    title: "打开学习页面",
+    description: "在右下角登录学习通，进入目标课程章节、作业或受支持的考试答题页。",
+  },
+  {
+    title: "确认启动",
+    description: "阅读页面提示，点击 Yes 启动，No 取消。",
+  },
+  {
+    title: "停止运行",
+    description: "使用课程控制栏的刷新或 Home；刷新后课程任务需重新确认启动。",
+  },
+];
+
 const openIssues = async () => {
   try {
     await openUrl("https://github.com/unraous/uxuescript/issues");
@@ -29,18 +48,11 @@ const openIssues = async () => {
     <div class="guide-content custom-scrollbar">
       <section aria-labelledby="guide-steps-title">
         <h2 id="guide-steps-title">操作步骤</h2>
-        <ol>
-          <li>
-            <strong>配置模型：</strong>在 Configuration
-            → API 中选择供应商与模型，填写所需密钥并保存。仅处理视频、音频和 PDF 可跳过。
-          </li>
-          <li>
-            <strong>打开学习页面：</strong
-            >在右下角登录学习通，进入目标课程章节、作业或受支持的考试答题页。
-          </li>
-          <li><strong>确认启动：</strong>阅读页面提示，点击 Yes 启动，No 取消。</li>
-          <li>
-            <strong>停止运行：</strong>使用课程控制栏的刷新或 Home；刷新后课程任务需重新确认启动。
+        <!-- WebKit 全选时不会反转原生列表编号的文字颜色。 -->
+        <ol role="list">
+          <li v-for="(step, index) in steps" :key="step.title">
+            <span class="step-number" aria-hidden="true">{{ index + 1 }}.</span>
+            <div><strong>{{ step.title }}：</strong>{{ step.description }}</div>
           </li>
         </ol>
         <p>
@@ -182,7 +194,19 @@ const openIssues = async () => {
 
 .guide-content ol {
   margin: 0;
-  padding-left: 1.5em;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-content li {
+  display: flex;
+}
+
+.step-number {
+  flex: 0 0 1.5em;
+  text-align: right;
+  box-sizing: border-box;
+  padding-right: 0.25em;
 }
 
 .guide-content li + li,
