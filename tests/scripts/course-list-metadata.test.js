@@ -180,6 +180,45 @@ describe("Chaoxing course metadata", () => {
     expect(root.invoke).toHaveBeenCalledTimes(2);
     expect(root.pageWindow.postMessage).not.toHaveBeenCalled();
   });
+  it.each(["240_130c.png", "origin.jpg"])(
+    "normalizes star4 %s to the star3 original cover",
+    (file) => {
+      const root = page("https://mooc1-1.chaoxing.com");
+      const host = "https://p.ananas.chaoxing.com";
+      root.doc.body.innerHTML = `<ul id="courseList">
+      <li class="course clearfix" courseid="258078448" clazzid="150169797">
+        <div class="course-cover"><a><img src="${host}/star4/example/${file}?v=2"></a></div>
+        <span class="course-name">基础日语</span>
+      </li></ul>`;
+      root.run();
+      expect(root.invoke).toHaveBeenCalledWith("insert_course_meta_map", {
+        courseId: "258078448",
+        metadata: {
+          title: "基础日语",
+          cover: `${host}/star3/origin/example.${file.split(".")[1]}?v=2`,
+        },
+      });
+    },
+  );
+  it("prefers the courseId input over the card attribute", () => {
+    const root = page(frameOrigin);
+    root.doc.body.innerHTML = `<div id="courseList">${card}</div>`;
+    root.doc.querySelector(".course").setAttribute("courseid", "123");
+    root.run();
+    expect(root.invoke).toHaveBeenCalledOnce();
+    expect(root.invoke.mock.calls[0][1].courseId).toBe("265998423");
+  });
+  it("collects a later courseid attribute when the input is empty", async () => {
+    const root = page(frameOrigin);
+    root.doc.body.innerHTML = `<div id="courseList">${card}</div>`;
+    root.doc.querySelector("input").value = "";
+    root.run();
+    expect(root.invoke).not.toHaveBeenCalled();
+    root.doc.querySelector(".course").setAttribute("courseid", "123");
+    await flushPromises();
+    expect(root.invoke).toHaveBeenCalledOnce();
+    expect(root.invoke.mock.calls[0][1].courseId).toBe("123");
+  });
   it("only observes list details after a delayed empty container appears", async () => {
     const root = page(mainOrigin);
     const query = vi.spyOn(root.doc, "querySelector");

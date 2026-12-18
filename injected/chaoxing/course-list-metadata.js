@@ -71,13 +71,19 @@ const collectCourseMetadata = (topOrigin) => {
       : region.querySelector("#courseList");
     if (!list) return;
     for (const node of list.querySelectorAll(".course")) {
-      const courseId = /** @type {HTMLInputElement|null} */ (
-        node.querySelector("input.courseId")
-      )?.value;
+      const courseId =
+        /** @type {HTMLInputElement|null} */ (
+          node.querySelector("input.courseId")
+        )?.value || node.getAttribute("courseid");
       const title = node.querySelector(".course-name")?.textContent.trim();
       const cover = /** @type {HTMLImageElement|null} */ (
         node.querySelector(".course-cover img")
-      )?.src.replace(/\/star3\/.*?\//, "/star3/origin/");
+      )?.src
+        .replace(/^(https?:\/\/[^/?#]+)\/star3\/[^/?#]+\//, "$1/star3/origin/")
+        .replace(
+          /^(https?:\/\/[^/?#]+)\/star4\/([^/?#]+)\/(?:origin|\d+_\d+c?)(?=\.\w+(?:[?#]|$))/,
+          "$1/star3/origin/$2",
+        );
       if (!courseId || !title || !cover) continue;
 
       const previous = sent.get(courseId);
@@ -112,7 +118,7 @@ const collectCourseMetadata = (topOrigin) => {
       subtree: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ["src", "value"],
+      attributeFilter: ["src", "value", "courseid"],
     });
   };
 
