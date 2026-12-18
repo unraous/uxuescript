@@ -1,25 +1,69 @@
 <script setup lang="ts">
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
+import { animateScale, useScaleFeedback } from "@/composables/useScaleFeedback";
 import { showError } from "@/services/errors";
 import { label } from "@/labels";
 import VRollTransition from "@/components/base/VRollTransition.vue";
 
+const chapters = ["快速上手", "答题提交", "常见问题"];
+const navigation = useTemplateRef("navigation");
+const feedback = useScaleFeedback({ targetSelector: "span", hoverScale: 1.1 });
+const content = useTemplateRef("content");
+const currentChapter = ref(0);
+let sections: NodeListOf<HTMLElement>;
+
+function highlightChapter(index: number, previous?: number) {
+  const labels = navigation.value!.querySelectorAll("strong");
+  if (previous !== undefined) {
+    animateScale(labels[previous], 1, { duration: 0.5, ease: "back.out" });
+  }
+  animateScale(labels[index], 1.16, { duration: 0.75, ease: "elastic.out" });
+}
+
+watch(currentChapter, highlightChapter);
+
+function syncChapter() {
+  const panel = content.value!;
+  const readingLine = panel.scrollTop + panel.clientHeight / 3;
+  const atEnd = panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 1;
+  let index = sections.length - 1;
+  while (!atEnd && index > 0 && sections[index].offsetTop > readingLine) index--;
+  currentChapter.value = index;
+}
+
+function jumpToChapter(index: number) {
+  const panel = content.value!;
+  panel.scrollTo({ top: sections[index].offsetTop });
+}
+
+let resizeObserver: ResizeObserver;
+onMounted(() => {
+  highlightChapter(currentChapter.value);
+  const panel = content.value!;
+  sections = panel.querySelectorAll("section");
+  resizeObserver = new ResizeObserver(syncChapter);
+  resizeObserver.observe(panel);
+  sections.forEach((section) => resizeObserver.observe(section));
+});
+onUnmounted(() => resizeObserver.disconnect());
+
 const steps = [
   {
     title: "配置模型",
-    description: "在 Configuration → API 中选择供应商与模型，填写所需密钥并保存。仅处理视频、音频和 PDF 可跳过。",
+    description: "只看视频、听音频或阅读 PDF，可跳过这一步。处理章节测验、作业或考试前，在「配置 → 模型」（Configuration → API）选择供应商和模型，按需填写密钥，测试连接后保存。",
   },
   {
     title: "打开学习页面",
-    description: "在右下角登录学习通，进入目标课程章节、作业或受支持的考试答题页。",
+    description: "在右侧登录学习通，进入课程章节，或打开作业、考试的答题页。",
   },
   {
     title: "确认启动",
-    description: "章节测验填写后自动提交。阅读页面提示，点击 Yes 启动，No 取消。",
+    description: "章节测验填完后会自动提交，提交前不会再次询问。模型答案可能有误。请先阅读提示，倒计时结束后点击 Yes 启动，或点击 No 取消。",
   },
   {
-    title: "停止运行",
-    description: "使用课程控制栏的刷新或 Home；刷新后课程任务需重新确认启动。",
+    title: "停止任务",
+    description: "点击课程工具栏的刷新按钮或 Home 即可停止。刷新后需重新确认才能启动课程任务。",
   },
 ];
 
@@ -45,9 +89,25 @@ const openIssues = async () => {
         {{ value }}
       </VRollTransition>
     </h1>
-    <div class="guide-content custom-scrollbar">
+    <nav ref="navigation" class="chapters" aria-label="指南章节">
+      <button
+        v-for="(chapter, index) in chapters"
+        :key="chapter"
+        type="button"
+        :aria-current="currentChapter === index ? 'location' : undefined"
+        @pointerenter="feedback.handlePointerEnter"
+        @pointerleave="feedback.handlePointerLeave"
+        @pointerdown="feedback.handlePointerDown"
+        @pointerup="feedback.handlePointerUp"
+        @pointercancel="feedback.handlePointerLeave"
+        @click="jumpToChapter(index)"
+      >
+        <span><strong>{{ chapter }}</strong></span>
+      </button>
+    </nav>
+    <div ref="content" class="guide-content custom-scrollbar" @scroll="syncChapter">
       <section aria-labelledby="guide-steps-title">
-        <h2 id="guide-steps-title">操作步骤</h2>
+        <h2 id="guide-steps-title">一、快速上手</h2>
         <!-- WebKit 全选时不会反转原生列表编号的文字颜色。 -->
         <ol role="list">
           <li v-for="(step, index) in steps" :key="step.title">
@@ -56,62 +116,38 @@ const openIssues = async () => {
           </li>
         </ol>
         <p>
-          视频批注出现时会自动点击“继续学习”，无需配置模型或手动操作。
+          遇到可识别的视频批注，程序会点击“继续学习”。程序也会尝试回答视频互动题。这两项操作都无需配置模型。
         </p>
       </section>
       <section aria-labelledby="guide-answering-title">
-        <h2 id="guide-answering-title">作业与考试</h2>
-        <p>
-          独立作业：自动填写整页并暂存，完成后请检查并自行提交。
-        </p>
-        <p>
-          可整卷预览的考试：自动进入预览页，确认后填写整卷，请自行检查、保存并交卷。
-        </p>
-        <p>
-          不允许整卷预览的考试：从第一题启动，先逐题采集整卷，求解后返回首题填写并暂存。
-          运行时不要手动跳题；刷新同一题可继续当前窗口中保存的步骤，报错后需从第一题重新启动。
-        </p>
-        <p>
-          逐题模式仅支持允许自由回看的普通考试；限制回看、单题或分组限时等模式不支持。
-          脚本不自动交卷，平台倒计时及到时自动提交仍按原有规则运行。
-        </p>
-        <p>
-          作业与考试支持单选、多选、判断、填空、简答和连线题，结束提示中列出的未支持题型需人工处理。
-        </p>
+        <h2 id="guide-answering-title">二、答题与提交</h2>
+        <h3>章节测验</h3>
+        <p>程序填完答案后自动提交。遇到不支持的题型时，程序会停止提交，请自行处理。</p>
+        <h3>独立作业</h3>
+        <p>程序填写整页并暂存答案。请核对答案后自行提交。</p>
+        <h3>可整卷预览的考试</h3>
+        <p>程序自动进入预览页。确认启动后，程序填写整卷，文本题逐空暂存。请核对答案、自行保存并交卷。</p>
+        <h3>无法整卷预览的考试</h3>
+        <p>仅支持能自由回看、答题顺序不限的普通考试。限制回看、单题限时或分组限时的考试均不支持。</p>
+        <p>请从第一题启动，运行时不要手动跳题。程序先逐题收集题目，再回到第一题逐题填写并暂存。完成后请核对答案并自行交卷。</p>
+        <p>在答题页内刷新同一道题，可继续当前进度。使用工具栏刷新、离开答题页或遇到报错后，需从第一题重新启动。</p>
+        <h3>提交前检查</h3>
+        <p>作业和考试支持单选、多选、判断、填空、简答和连线题。请按结束提示中的题号，补答不支持的题目。</p>
+        <p>程序不会自动交卷。请留意考试倒计时，到时是否自动交卷由平台规则决定。</p>
       </section>
       <section aria-labelledby="guide-issues-title">
-        <h2 id="guide-issues-title">常见问题</h2>
+        <h2 id="guide-issues-title">三、常见问题与反馈</h2>
+        <h3>视频播完了，为什么任务还没完成？</h3>
+        <p>部分课程按观看时长解锁任务。若倍速播放后任务未完成或页面没有跳转，请清空「锁定倍速」（Speed Lock），保存后以原速重试。</p>
+        <h3>为什么最小化窗口后视频会暂停？</h3>
+        <p>部分电脑会冻结最小化的课程页面。请直接切换到其他应用，避免最小化窗口。</p>
+        <h3>为什么答题一直没有响应？</h3>
+        <p>如果日志中出现 429，说明模型服务限制了请求频率。程序会暂停片刻，再逐个重试请求。若重试失败，可稍后再试，也可换用其他模型或供应商。</p>
+        <h3>提示答案格式错误或不完整，怎么办？</h3>
+        <p>程序会自动重试出错的批次。如果重试仍然失败，本次不会填写或提交答案。请记下报错原因，检查模型配置后重试。</p>
+        <h3>问题反馈</h3>
         <p>
-          倍速后任务不完成或不跳转：部分课程按观看时长解锁，请将 Speed Lock
-          留空，以原速重试。
-        </p>
-        <p>
-          最小化后视频暂停：部分电脑会冻结课程页，可保持窗口不最小化，用 Alt+Tab
-          切换应用。
-        </p>
-        <p>
-          答题等待较久：若日志出现 429，表示服务限流，程序会自动等待并改用串行请求重试。
-          请先等待结果；重试后仍失败，可稍后重新启动或更换模型、供应商。
-        </p>
-        <p>
-          提示答案格式错误或不完整：程序会自动重试失败批次；仍失败时，本次不回填或提交。
-          请保留报错中的失败原因，检查模型配置后重试。
-        </p>
-      </section>
-      <section aria-labelledby="guide-notes-title">
-        <h2 id="guide-notes-title">使用说明</h2>
-        <p>
-          本项目为开源非营利项目，仅供学习与技术交流。请遵守相关平台规则，使用风险和责任由使用者自行承担。
-        </p>
-        <p>当前版本仍处于重构与快速迭代阶段，并非长期稳定版本。</p>
-        <p>
-          作者并非学习通长期用户，测试课程资源有限，部分特殊课程尚未充分验证，可能存在兼容性问题。
-        </p>
-      </section>
-      <section aria-labelledby="guide-feedback-title">
-        <h2 id="guide-feedback-title">问题反馈</h2>
-        <p>
-          遇到问题时，请先更新至最新版本。若问题仍未解决，可在
+          请先更新到最新版本。如果问题仍然存在，可在
           <a
             href="https://github.com/unraous/uxuescript/issues"
             @click.prevent="openIssues"
@@ -120,6 +156,9 @@ const openIssues = async () => {
           提交反馈，或通过邮件联系作者：
           <a href="mailto:unraous@qq.com">unraous@qq.com</a>。
         </p>
+        <h3>使用声明</h3>
+        <p>本项目开源、非营利，仅供学习与技术交流。请遵守平台规则，自行承担使用风险和责任。</p>
+        <p>当前版本仍在重构和快速迭代，稳定性有限。受测试资源限制，部分课程可能存在兼容性问题。</p>
       </section>
     </div>
   </article>
@@ -144,7 +183,6 @@ const openIssues = async () => {
   width: 100%;
   font-size: 2rem;
   font-weight: 700;
-  margin-bottom: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -160,7 +198,64 @@ const openIssues = async () => {
   justify-content: center;
 }
 
+.chapters {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 80%;
+  height: min(2.2rem, 3.6vw);
+  margin-bottom: 0.75rem;
+}
+
+.chapters button {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--theme-brand);
+  font-size: min(1.5rem, 2.35vw);
+  line-height: 1.25;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: opacity 180ms ease;
+}
+
+/* 指针反馈和章节切换各自缩放，移开指针时保留当前章的放大效果。 */
+.chapters span,
+.chapters strong {
+  display: inline-block;
+}
+
+.chapters strong {
+  position: relative;
+  font-weight: inherit;
+}
+
+.chapters button:hover,
+.chapters button:focus-visible,
+.chapters button[aria-current] {
+  opacity: 1;
+}
+
+.chapters button[aria-current] {
+  font-weight: 700;
+}
+
+.chapters strong::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -0.1em;
+  height: 0.12em;
+  border-radius: 1em;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform 180ms ease;
+}
+
+.chapters button[aria-current] strong::after {
+  transform: scaleX(1);
+}
+
 .guide-content {
+  position: relative;
   height: 60%;
   width: 90%;
   min-height: 0;
@@ -175,16 +270,51 @@ const openIssues = async () => {
 }
 
 .guide-content section + section {
-  margin-top: 1rem;
-  padding-top: 1rem;
+  margin-top: 2rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide-content {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapters span,
+  .chapters strong {
+    transform: none !important;
+  }
+
+  .chapters button[aria-current] strong {
+    transform: scale(1.16) !important;
+  }
+
+  .chapters button,
+  .chapters strong::after {
+    transition: none;
+  }
 }
 
 .guide-content h2 {
   margin: 0 0 0.5rem;
   color: var(--theme-brand);
-  font-size: inherit;
+  font-size: 1.5625rem;
   font-weight: 700;
   line-height: 1.5;
+}
+
+.guide-content h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.guide-content h2 + h3 {
+  margin-top: 0;
+}
+
+.guide-content ol + p {
+  margin-top: 0.5rem;
 }
 
 .guide-content strong {
