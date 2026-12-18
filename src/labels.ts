@@ -67,6 +67,9 @@ const labels = {
   quizTask: { en: "Quiz", zh: "测验" },
   otherTask: { en: "Other", zh: "其他" },
   coursePage: { en: "Course", zh: "课程页面" },
+  closeApp: { en: "Close", zh: "关闭" },
+  hideApp: { en: "Hide", zh: "隐藏应用" },
+  minimizeApp: { en: "Minimize", zh: "最小化" },
   dataDirectory: { en: "Logs & Config", zh: "日志/配置目录" },
   languageDescription: {
     en: "认真的，你真的确定要改这个选项吗",

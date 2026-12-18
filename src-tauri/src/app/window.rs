@@ -2,6 +2,8 @@ use super::webview;
 
 #[cfg(windows)]
 mod fullscreen;
+#[cfg(target_os = "macos")]
+mod macos_titlebar;
 
 use anyhow::Result;
 use std::{
@@ -150,19 +152,17 @@ pub fn init(app: &mut tauri::App) -> std::result::Result<(), Box<dyn std::error:
     let target_monitor = select_monitor_from(&monitors);
     let monitor_pos = target_monitor.position();
 
-    let window = WindowBuilder::new(app, "app")
+    let builder = WindowBuilder::new(app, "app")
         .title("uxuescript")
-        // maybe later vision would use this
-        // .decorations(false)
-        // .transparent(true)
-        // .inner_size(800.0, 600.0)
-        // .shadow(false)
         .fullscreen(true)
         .visible(false)
         .position(monitor_pos.x as f64, monitor_pos.y as f64)
         .background_color((0, 0, 0).into())
-        .icon(Image::from_bytes(include_bytes!("../../icons/icon.ico"))?)?
-        .build()?;
+        .icon(Image::from_bytes(include_bytes!("../../icons/icon.ico"))?)?;
+    #[cfg(target_os = "macos")]
+    let window = macos_titlebar::build(builder)?;
+    #[cfg(not(target_os = "macos"))]
+    let window = builder.build()?;
 
     webview::init_on(&window, "main")?.hide()?;
     let courses = window

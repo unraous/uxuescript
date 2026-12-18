@@ -2,6 +2,7 @@
 import CloseIcon from "@/assets/close.svg?component";
 import MinimizeIcon from "@/assets/remove.svg?component";
 import { animateScale } from "@/composables/useScaleFeedback";
+import { label } from "@/labels";
 import { commands } from "@/services/cmds";
 import { ref } from "vue";
 
@@ -9,9 +10,12 @@ defineProps<{
   appTitle: string;
 }>();
 
-const minimizeLock = ref(false);
-const closeLock = ref(false);
+
 const isMacOS = /Macintosh|Mac OS X/i.test(navigator.userAgent);
+const controls = isMacOS
+  ? (["close", "minimize"] as const)
+  : (["minimize", "close"] as const);
+
 const animateIcon = (
   event: PointerEvent,
   scale: number,
@@ -31,47 +35,36 @@ const handleIconPointerDown = (event: PointerEvent) =>
 const handleIconPointerUp = (event: PointerEvent) =>
   animateIcon(event, 1.3, 0.75, "elastic.out");
 
-const minimizeApp = async () => {
-  if (minimizeLock.value) return;
-  minimizeLock.value = true;
-  await commands.minimize();
-  minimizeLock.value = false;
-};
-
-const closeApp = async () => {
-  if (closeLock.value) return;
-  closeLock.value = true;
-  await commands.close();
-  closeLock.value = false;
+const pending = ref({ close: false, minimize: false });
+const runControl = async (action: (typeof controls)[number]) => {
+  if (pending.value[action]) return;
+  pending.value[action] = true;
+  try {
+    await commands[action]();
+  } finally {
+    pending.value[action] = false;
+  }
 };
 </script>
 
 <template>
-  <header class="menu-bar">
+  <header class="menu-bar" :class="{ macos: isMacOS }">
     <div class="title">
       {{ appTitle }}
     </div>
     <button
-      v-if="!isMacOS"
+      v-for="action in controls"
+      :key="action"
       type="button"
-      @click="minimizeApp"
+      :aria-label="label(action === 'close' ? 'closeApp' : isMacOS ? 'hideApp' : 'minimizeApp')"
+      @click="runControl(action)"
       @pointerenter="handleIconPointerEnter"
       @pointerleave="handleIconPointerLeave"
       @pointerdown="handleIconPointerDown"
       @pointerup="handleIconPointerUp"
     >
-      <MinimizeIcon class="icon" />
-    </button>
-    <button
-      v-if="!isMacOS"
-      type="button"
-      @click="closeApp"
-      @pointerenter="handleIconPointerEnter"
-      @pointerleave="handleIconPointerLeave"
-      @pointerdown="handleIconPointerDown"
-      @pointerup="handleIconPointerUp"
-    >
-      <CloseIcon class="icon" />
+      <CloseIcon v-if="action === 'close'" class="icon" />
+      <MinimizeIcon v-else class="icon" />
     </button>
   </header>
 </template>
@@ -83,6 +76,10 @@ const closeApp = async () => {
   flex-direction: row;
   justify-content: flex-end;
   position: relative;
+}
+
+.menu-bar.macos {
+  justify-content: flex-start;
 }
 
 .title {

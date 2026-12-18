@@ -79,8 +79,8 @@ tauri-runtime-wry = "=2.12.1"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["WKWebsiteDataStore", "block2"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSView", "NSGraphics"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSDictionary", "NSObject", "NSString", "NSUserDefaults", "NSDate"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSButton", "NSControl", "NSGraphics", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSDictionary", "NSObject", "NSString", "NSUserDefaults", "NSDate", "NSNotification", "NSOperation", "block2"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
