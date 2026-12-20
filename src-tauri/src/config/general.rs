@@ -14,6 +14,7 @@ pub enum LabelLanguage {
 pub struct GeneralConfig {
     pub label_language: LabelLanguage,
     pub old_home: bool,
+    pub skip_countdown: bool,
     #[specta(type = u32)]
     pub concurrency: std::num::NonZeroU32,
     #[specta(type = u32)]
@@ -25,6 +26,7 @@ impl Default for GeneralConfig {
         Self {
             label_language: LabelLanguage::default(),
             old_home: false,
+            skip_countdown: false,
             concurrency: std::num::NonZeroU32::new(10).unwrap(),
             batch_size: std::num::NonZeroU32::new(5).unwrap(),
         }

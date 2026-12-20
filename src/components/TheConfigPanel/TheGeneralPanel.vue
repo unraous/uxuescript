@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from "vue";
 import VButton from "@/components/base/VButton.vue";
 import { showError } from "@/services/errors";
 import VSelector from "@/components/base/VSelector.vue";
+import VToggle from "@/components/base/VToggle.vue";
+import { boolean } from "@/composables/useConfig/schemas";
 import { commands } from "@/services/cmds";
 import { useConfig } from "@/composables/useConfig";
 import {
@@ -83,9 +85,12 @@ const languageData = computed(() => ({
 const selectLanguage = (index: number) =>
   save(() => setLabelLanguage(languages[index]));
 
-const { load, save } = useConfig(
+const skipCountdown = ref<boolean>();
+const { load, save, saveField } = useConfig(
   loadLabelLanguage,
-  () => {},
+  (general) => {
+    skipCountdown.value = general.skipCountdown ?? false;
+  },
   "通用配置操作失败:",
 );
 onMounted(load);
@@ -103,6 +108,17 @@ onMounted(load);
         class="option"
         :data="logData"
         :methods="{ select: selectLevel }"
+      />
+      <VToggle
+        v-if="skipCountdown !== undefined"
+        id="skip-countdown-toggle"
+        class="option"
+        :model-value="skipCountdown"
+        :label="label('skipCountdown')"
+        :annotation="label('skipCountdownDescription')"
+        @update:model-value="
+          saveField(commands.setGeneral, 'skipCountdown', $event, boolean)
+        "
       />
       <div v-for="action in actions" :key="action" class="option action">
         <VButton

@@ -1,5 +1,6 @@
 use super::CommandsResult;
 use crate::app::webview::course_views::{CourseViews, course_id};
+use crate::config::CONFIG;
 
 use anyhow::anyhow;
 use serde::Serialize;
@@ -24,6 +25,17 @@ pub struct ConfirmOptions {
 struct Confirmation {
     message: String,
     options: Option<ConfirmOptions>,
+}
+
+fn confirmation(
+    message: String,
+    mut options: Option<ConfirmOptions>,
+    skip_countdown: bool,
+) -> Confirmation {
+    if skip_countdown && let Some(options) = &mut options {
+        options.read_seconds = None;
+    }
+    Confirmation { message, options }
 }
 
 async fn show_confirmation(
@@ -80,7 +92,7 @@ pub async fn confirm(
     message: String,
     options: Option<ConfirmOptions>,
 ) -> CommandsResult<bool> {
-    let prompt = Confirmation { message, options };
+    let prompt = confirmation(message, options, CONFIG.general.lock().skip_countdown);
     if webview.label() == "main" {
         let Ok(_active) = state.0.try_lock() else {
             log::warn!("[mask] 已有主界面确认弹窗，本次请求返回取消");
@@ -155,3 +167,7 @@ pub fn hide_mask(window: Window, notify_startup: bool) -> CommandsResult<()> {
     });
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/commands/mask.rs"]
+mod tests;

@@ -57,6 +57,28 @@ async function openOptions(panel: VueWrapper, name: string) {
 }
 
 describe("General settings", () => {
+  it("saves and reloads Skip Countdown without changing other settings", async () => {
+    const settings = { labelLanguage: "zh", batchSize: 8 } as const;
+    await mocks.setGeneral(settings);
+    const selector = "#skip-countdown-toggle";
+    const panel = mount(TheGeneralPanel);
+    await flushPromises();
+    expect(panel.get(selector).attributes("aria-checked")).toBe("false");
+    expect(panel.get('label[for="skip-countdown-toggle"]').text()).toBe("跳过读秒");
+    await panel.get(selector).trigger("click");
+    await flushPromises();
+    expect(await mocks.general()).toEqual({ ...settings, skipCountdown: true });
+    panel.unmount();
+
+    const reopened = mount(TheGeneralPanel);
+    await flushPromises();
+    expect(reopened.get(selector).attributes("aria-checked")).toBe("true");
+    await reopened.get(selector).trigger("click");
+    await flushPromises();
+    expect(await mocks.general()).toEqual({ ...settings, skipCountdown: false });
+    reopened.unmount();
+  });
+
   it("preserves a legacy log level until the user selects a supported level", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     mocks.logLevel.mockResolvedValueOnce("WARN");

@@ -27,6 +27,11 @@ const labels = {
   confirmation: { en: "Confirmation", zh: "确认" },
   save: { en: "Save", zh: "保存" },
   logLevel: { en: "Log Level", zh: "日志级别" },
+  skipCountdown: { en: "Skip Countdown", zh: "跳过读秒" },
+  skipCountdownDescription: {
+    en: "Allow immediate confirmation without waiting for the countdown.",
+    zh: "跳过确认弹窗的阅读倒计时，允许立即确认。",
+  },
   logLevelDescription: {
     en: "Controls Rust application logs after restart. WebView logs are unaffected.",
     zh: "控制 Rust 应用日志，重启后生效。WebView 日志不受影响。",

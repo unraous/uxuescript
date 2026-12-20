@@ -233,6 +233,7 @@ export type Folio_Serialize = {
 export type GeneralConfig = {
 	labelLanguage?: LabelLanguage,
 	oldHome?: boolean,
+	skipCountdown?: boolean,
 	concurrency?: number,
 	batchSize?: number,
 };
