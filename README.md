@@ -1,4 +1,4 @@
-<h1 align="center">uXueScript 2.0</h1>
+<h1 align="center">uXueScript 2.6</h1>
 
 <p align="center">
   <img src="src-tauri/icons/icon.png" width="128" alt="uXueScript Logo">
@@ -6,14 +6,14 @@
 
 <p align="center">
   <strong>简单上手，舒心刷课。</strong><br>
-  课程任务自动推进 · AI 辅助答题 · 现代桌面体验 · 独立脚本支持
+  多账号标签页 · 课程任务自动推进 · AI 辅助答题 · 独立脚本
 </p>
 
 <p align="center">
   <a href="https://github.com/unraous/uxuescript/releases/latest"><img src="https://img.shields.io/github/v/release/unraous/uxuescript?style=flat-square&label=Release" alt="Latest release"></a>
   <a href="https://github.com/unraous/uxuescript/stargazers"><img src="https://img.shields.io/github/stars/unraous/uxuescript?style=flat-square" alt="GitHub Stars"></a>
   <img src="https://img.shields.io/badge/Rust-1.97.1-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.97.1">
-  <img src="https://img.shields.io/badge/Tauri-2.11-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2.11">
+  <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2">
   <img src="https://img.shields.io/badge/Vue-3.5-42B883?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.5">
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/License-GPL--3.0-64748b?style=flat-square" alt="GPL-3.0-only">
@@ -31,7 +31,9 @@
 
 ---
 
-uXueScript 是基于 **Rust + Tauri 2 + Vue 3** 开发的学习通自动化辅助客户端，支持课程任务自动推进与 AI 辅助答题。课程页面、配置面板与进度展示集中在一个窗口中，搭配多种配色主题和界面动效，让重复的课程操作也能有个舒服的使用体验。
+uXueScript 是基于 **Rust + Tauri 2 + Vue 3** 开发的学习通辅助客户端。你可以在同一个窗口里登录多个账号，切换标签查看各自的课程和进度。只需处理视频、音频和 PDF 时，也可以直接使用[独立脚本](#独立脚本)。
+
+> **升级到 2.6 请注意**　桌面端章节测验填写完成后会自动提交，提交前不再询问。模型答案可能有误，请在启动课程前核对设置。作业和考试仍需手动提交。
 
 > 项目正在快速迭代中。遇到问题，或者希望增加什么功能，欢迎通过 [Issue](https://github.com/unraous/uxuescript/issues) 或[邮件](mailto:unraous@qq.com)告诉作者。也欢迎参与开发、测试和文档维护，一起把项目做得更好。
 
@@ -43,18 +45,19 @@ uXueScript 是基于 **Rust + Tauri 2 + Vue 3** 开发的学习通自动化辅�
 
 ## 功能与特点
 
+- **多账号标签页**　每个标签独立管理登录状态、导航历史和任务进度。切换标签不会停止任务，切回后可继续处理待确认的弹窗。
 - **课程任务自动推进：** 识别章节目录与任务状态，跳过已完成内容，顺序处理视频、音频、PDF 和章节测验。PDF 自动滚动阅读并等待任务点完成；目录中后续解锁的章节可接续处理。
 - **视频自动处理：** 支持自动静音、锁定倍速和可识别的互动题处理；批注弹出时自动点击“继续学习”，无需配置模型。桌面端、油猴脚本和控制台脚本均支持。
 - **AI 辅助答题：** 支持单选、多选、判断、填空和简答题，独立作业与考试还支持连线题。自动提取题目并尝试还原混淆文字，调用所选模型生成参考答案后回填。
 - **答题失败恢复：** 模型返回无效 JSON 或答案不完整时，自动重试失败批次；遇到服务限流时，自动等待并降低本次求解的请求并发。重试后仍失败会汇总原因，本次不回填或提交。
 - **模型自由选择：** 内置多家模型供应商，支持自定义 OpenAI 兼容服务和本地模型。按自己的需求选择服务与模型，无需 AI 答题时可以跳过配置。
-- **现代桌面体验：** 在同一个窗口中查看课程、调整配置和跟踪进度，支持多种配色主题。无需额外安装脚本管理器、Python、Selenium 或浏览器驱动。
+- **桌面界面**　提供 26 款主题，开屏与主界面的动态背景连贯过渡。内置使用指南支持按章节跳转。
 - **后台运行：** 处理页面失焦导致的暂停行为；部分电脑最小化后仍可能冻结课程页，可保持窗口不最小化并切换到其他应用。
 - **双模式运行：** 桌面端提供配置、进度展示和 AI 答题能力；单文件 `core.js` 可直接复制到浏览器控制台，运行已支持的非测验类任务。
 
 ### 章节测验
 
-随课程任务自动处理，生成答案并填写后自动提交。
+桌面端随课程进度处理章节测验，填写完成后自动提交。遇到不支持的题型时会停止自动提交，请回到课程页面检查任务点。
 
 ### 独立作业
 
@@ -83,9 +86,9 @@ uXueScript 是基于 **Rust + Tauri 2 + Vue 3** 开发的学习通自动化辅�
 
 1. 前往 [Releases 页面](https://github.com/unraous/uxuescript/releases/latest) 下载对应系统的安装包或便携程序。
 2. 按所选包完成安装或直接运行便携程序。
-3. 在左侧 **Configuration** 中配置 **Provider**、**Model** 与 **API Key** 并保存（如无需 AI 答题可跳过）。
-4. 在右侧内嵌 WebView 中登录学习通，进入目标课程小节、作业或受支持的考试答题页。
-5. 脚本加载后，在课程区域的客户端确认遮罩中点击 **Yes** 即可开始自动处理，点击 **No** 取消。作业与考试完成后，按提示检查、保存并自行提交。
+3. 如需 AI 答题，按[配置步骤](docs/usage/ai.md#配置步骤)选择供应商和模型，保存设置并测试连接。可在 **API** 面板调整并发数和每批题数。
+4. 在右侧登录学习通，进入课程小节、作业或受支持的考试答题页。点击 **+** 可添加其他账号。要保留账号，请切换标签，避免关闭并删除标签。
+5. 阅读启动提示，点击 **Yes** 开始或 **No** 取消。在 **通用（General）** 中开启 **跳过读秒（Skip Countdown）** 后可立即确认。此选项默认关闭，不影响考试平台计时。
 
 Windows 用户可选择 MSI 安装包或便携 EXE；使用 Apple Silicon 且运行 macOS 14 或更高版本的用户下载 DMG。
 
@@ -122,7 +125,7 @@ Windows 用户可选择 MSI 安装包或便携 EXE；使用 Apple Silicon 且运
 
 ## 文档导航
 
-- [桌面端使用指南](docs/usage/desktop.md)：课程选项、启动与停止、进度查看。
+- [桌面端使用指南](docs/usage/desktop.md)涵盖多账号管理、课程选项、启动与停止、进度查看。
 - [智能答题指南](docs/usage/ai.md)：供应商、模型、自定义服务与本地 Ollama 配置。
 - [无后端模式说明](docs/backend-free.md)：如何在任意浏览器的开发者控制台直接执行单文件脚本。
 - [架构概览](docs/architecture/overview.md)：运行环境、职责边界与关键交互契约。
