@@ -50,7 +50,7 @@
       "icons/icon.ico"
     ]
   },
-  "version": "2.5.12",
+  "version": "2.6.0",
   "plugins": {
     "uxuescript": {
       "msi": {
