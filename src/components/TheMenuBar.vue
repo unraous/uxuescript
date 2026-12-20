@@ -13,7 +13,7 @@ defineProps<{
 
 const isMacOS = /Macintosh|Mac OS X/i.test(navigator.userAgent);
 const controls = isMacOS
-  ? (["close", "minimize"] as const)
+  ? (["close"] as const)
   : (["minimize", "close"] as const);
 
 const animateIcon = (
@@ -56,7 +56,7 @@ const runControl = async (action: (typeof controls)[number]) => {
       v-for="action in controls"
       :key="action"
       type="button"
-      :aria-label="label(action === 'close' ? 'closeApp' : isMacOS ? 'hideApp' : 'minimizeApp')"
+      :aria-label="label(action === 'close' ? 'closeApp' : 'minimizeApp')"
       @click="runControl(action)"
       @pointerenter="handleIconPointerEnter"
       @pointerleave="handleIconPointerLeave"

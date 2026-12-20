@@ -56,7 +56,7 @@ Rust 宿主拥有窗口、配置和共享状态；Vue 界面通过生成的 IPC 
 
 课程页与课程遮罩共享原生位置和尺寸，并与 Vue 的比例布局对齐。调整课程区域时，需同时检查原生几何和 CSS；仅改变其中一侧会破坏覆盖关系。
 
-[macOS 主窗口](../../src-tauri/src/app/window/macos_titlebar.rs)使用独立全屏空间。AppKit 会把标题栏移到独立子窗口，并在鼠标触顶时恢复其透明度。每次收到 `NSWindowDidEnterFullScreenNotification` 后，通过原生关闭按钮找到标题栏，确认它是主窗口的子窗口后隐藏内容、关闭阴影并让鼠标事件穿透。左上角的「−」通过隐藏应用保留全屏空间，点击 Dock 图标可恢复。
+[macOS 主窗口](../../src-tauri/src/app/window/macos_titlebar.rs)使用独立全屏空间。AppKit 会把标题栏移到独立子窗口，并在鼠标触顶时恢复其透明度。每次收到 `NSWindowDidEnterFullScreenNotification` 后，通过原生关闭按钮找到标题栏，确认它是主窗口的子窗口后隐藏内容、关闭阴影并让鼠标事件穿透。自定义标题栏左上角只显示关闭按钮「×」。
 
 Windows 主窗口始终保持全屏。Tauri 会把网页退出 HTML 全屏转成父窗口的 `SetFullscreen(false)` 消息；窗口模块通过运行时插件在执行前消费发往 `app` 的这类排队消息，使视频退出全屏时不改变主窗口尺寸。该插件使用不稳定的运行时接口，`tauri-runtime-wry` 固定为 `2.12.1`；升级 Tauri 时需同步复核事件分发与消息拦截位置。
 

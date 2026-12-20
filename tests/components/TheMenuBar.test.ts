@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 it.each([
-  ["Macintosh", true, ["Close", "Hide"]],
+  ["Macintosh", true, ["Close"]],
   ["Windows NT", false, ["Minimize", "Close"]],
   ["X11; Linux", false, ["Minimize", "Close"]],
 ] as const)("places window controls for %s", async (agent, mac, labels) => {
@@ -26,7 +26,9 @@ it.each([
   await buttons[mac ? 0 : 1]!.trigger("click");
   expect(commands.close).toHaveBeenCalledOnce();
   expect(commands.minimize).not.toHaveBeenCalled();
-  await buttons[mac ? 1 : 0]!.trigger("click");
-  expect(commands.minimize).toHaveBeenCalledOnce();
+  if (!mac) {
+    await buttons[0]!.trigger("click");
+    expect(commands.minimize).toHaveBeenCalledOnce();
+  }
   wrapper.unmount();
 });
