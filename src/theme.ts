@@ -88,6 +88,78 @@ export const themes = {
     surfaceLight: "#283c50",
     mode: "dark",
   },
+  campsis: {
+    brand: "#2536b8",
+    surface: "#ffc48d",
+    surfaceLight: "#ffeada",
+    mode: "light",
+  },
+  begonia: {
+    brand: "#ab214e",
+    surface: "#b9ecdc",
+    surfaceLight: "#eafbf2",
+    mode: "light",
+  },
+  hibiscus: {
+    brand: "#00616b",
+    surface: "#ffd0be",
+    surfaceLight: "#fff0df",
+    mode: "light",
+  },
+  strelitzia: {
+    brand: "#ff9966",
+    surface: "#101a39",
+    surfaceLight: "#23345b",
+    mode: "dark",
+  },
+  orchid: {
+    brand: "#c4f572",
+    surface: "#381536",
+    surfaceLight: "#582044",
+    mode: "dark",
+  },
+  roselle: {
+    brand: "#66e5ff",
+    surface: "#391914",
+    surfaceLight: "#582a21",
+    mode: "dark",
+  },
+  linen: {
+    brand: "#83432f",
+    surface: "#e9d9c7",
+    surfaceLight: "#fbf4e9",
+    mode: "light",
+  },
+  celadon: {
+    brand: "#285d57",
+    surface: "#d8e6e0",
+    surfaceLight: "#f5f8f3",
+    mode: "light",
+  },
+  vellum: {
+    brand: "#554e49",
+    surface: "#e1ddd6",
+    surfaceLight: "#f8f6f1",
+    mode: "light",
+  },
+  espresso: {
+    brand: "#e9b999",
+    surface: "#241b19",
+    surfaceLight: "#40302b",
+    mode: "dark",
+  },
+  merlot: {
+    brand: "#c6d9ae",
+    surface: "#301c25",
+    surfaceLight: "#492c39",
+    mode: "dark",
+  },
+  midnight: {
+    brand: "#c1c9ee",
+    surface: "#12192d",
+    surfaceLight: "#28334d",
+    mode: "dark",
+  },
 } as const;
 
 export type ThemeName = keyof typeof themes;

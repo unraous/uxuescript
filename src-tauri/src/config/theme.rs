@@ -19,6 +19,18 @@ pub enum ThemeName {
     Wisteria,
     Lotus,
     Hydrangea,
+    Campsis,
+    Begonia,
+    Hibiscus,
+    Strelitzia,
+    Orchid,
+    Roselle,
+    Linen,
+    Celadon,
+    Vellum,
+    Espresso,
+    Merlot,
+    Midnight,
 }
 
 #[derive(Serialize, Deserialize, Debug, Default)]

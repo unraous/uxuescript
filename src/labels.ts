@@ -92,6 +92,18 @@ const flowerNames = {
   wisteria: { en: "Wisteria", zh: "紫藤" },
   lotus: { en: "Lotus", zh: "蓮華" },
   hydrangea: { en: "Hydrangea", zh: "繡球" },
+  campsis: { en: "Trumpet Vine", zh: "凌霄" },
+  begonia: { en: "Begonia", zh: "海棠" },
+  hibiscus: { en: "Hibiscus", zh: "木槿" },
+  strelitzia: { en: "Strelitzia", zh: "鶴望" },
+  orchid: { en: "Orchid", zh: "蘭華" },
+  roselle: { en: "Roselle", zh: "朱槿" },
+  linen: { en: "Linen", zh: "亞麻" },
+  celadon: { en: "Celadon", zh: "青瓷" },
+  vellum: { en: "Vellum", zh: "素箋" },
+  espresso: { en: "Espresso", zh: "濃咖" },
+  merlot: { en: "Merlot", zh: "酒紅" },
+  midnight: { en: "Midnight Blue", zh: "夜藍" },
 } satisfies Record<ThemeName, { en: string; zh: string }>;
 
 export function translated(en: string, zh: string): string {
