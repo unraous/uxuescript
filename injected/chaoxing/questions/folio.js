@@ -2,6 +2,7 @@ import { assert } from "@injected/utils/async.js";
 import {
   extractFont,
   extractQuestion,
+  questionNumber,
   extractContent,
   classifyQuestion,
 } from "./extract.js";
@@ -150,6 +151,44 @@ const parseEntry = (node, selectors, path, anchors) => {
 };
 
 /**
+ * 先按标题划分题目，跨节重号时需在创建锚点之前确定整卷的编号方式。
+ * @param {Document|Element} root
+ * @param {PageSelectors} selectors
+ */
+const groupQuestions = (root, selectors) => {
+  const headings = Array.from(root.querySelectorAll(selectors.folio.section));
+  /** @type {{heading?: Element, nodes: Element[]}[]} */
+  const groups = [];
+  /** @type {Map<string, number>} */
+  const sectionByNumber = new Map();
+  let needsSectionNumber = false;
+  for (const node of root.querySelectorAll(selectors.question)) {
+    const title = node.querySelector(selectors.title);
+    assert(title, "未找到题干");
+    // 考试的分区标题在首题容器内部，按题干而非外层容器的位置判断归属。
+    const heading = headings.findLast(
+      (item) =>
+        item.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    let group = groups.at(-1);
+    if (!group || group.heading !== heading) {
+      group = { heading, nodes: [] };
+      groups.push(group);
+    }
+    group.nodes.push(node);
+
+    if (headings.length && !needsSectionNumber) {
+      const number = questionNumber(node, selectors);
+      const previous = sectionByNumber.get(number);
+      if (previous !== undefined && previous !== groups.length)
+        needsSectionNumber = true;
+      sectionByNumber.set(number, groups.length);
+    }
+  }
+  return { groups, needsSectionNumber };
+};
+
+/**
  * 根据页面结构解析卷、篇、文、题，同时建立前端填写锚点；不发起求解或修改 DOM。
  * @param {Document|Element} root 页面题目所在范围。
  * @param {PageSelectors} selectors
@@ -162,31 +201,19 @@ export const parseFolio = (root, selectors) => {
   const folio = { entries: [], font: extractFont(doc), context: {} };
   /** @type {Map<string, Anchor>} */
   const anchors = new Map();
-  const headings = Array.from(root.querySelectorAll(selectors.folio.section));
-  /** @type {Element|undefined} */
-  let currentHeading;
-  /** @type {Section|null} */
-  let section = null;
-
-  for (const node of root.querySelectorAll(selectors.question)) {
-    const title = node.querySelector(selectors.title);
-    assert(title, "未找到题干");
-    // 考试的分区标题在首题容器内部，按题干而非外层容器的位置判断归属。
-    const heading = headings.findLast(
-      (item) =>
-        item.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+  const { groups, needsSectionNumber } = groupQuestions(root, selectors);
+  for (const [index, { heading, nodes }] of groups.entries()) {
+    const path = needsSectionNumber ? [String(index + 1)] : [];
+    const entries = nodes.map((node) =>
+      parseEntry(node, selectors, path, anchors),
     );
-    if (heading && heading !== currentHeading) {
-      section = {
-        title: heading.textContent.replace(/\s+/g, " ").trim(),
-        passage: null,
-        entries: [],
-      };
-      folio.entries.push({ type: "section", data: section });
-      currentHeading = heading;
-    }
-    const entries = section ? section.entries : folio.entries;
-    entries.push(parseEntry(node, selectors, [], anchors));
+    if (heading) {
+      const title = heading.textContent.replace(/\s+/g, " ").trim();
+      folio.entries.push({
+        type: "section",
+        data: { title, passage: null, entries },
+      });
+    } else folio.entries.push(...entries);
   }
   return { folio, anchors };
 };

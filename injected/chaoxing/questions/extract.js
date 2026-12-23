@@ -134,6 +134,10 @@ const optionExtractors = {
   [QuestionType.Matching]: extractMatchingOptions,
 };
 
+/** @param {Element} node @param {ExtractionSelectors} selectors */
+export const questionNumber = (node, selectors) =>
+  text(node.querySelector(selectors.number)).match(/^[（(]?(\d+)/)[1];
+
 /**
  * 按页面选择器提取单道题，不修改原 DOM，也不处理分页。
  * @param {Element} node 单道题容器。
@@ -152,13 +156,10 @@ export const extractQuestion = (
   const title = /** @type {Element|null} */ (titleNode?.cloneNode(true));
   assert(title, "未找到题干");
   title.querySelector(selectors.titleMeta)?.remove();
-  const number = text(node.querySelector(selectors.number)).match(
-    /^[（(]?(\d+)/,
-  )[1];
   /** @type {{marker: string, url: string}[]} */
   const images = [];
   return {
-    id: number,
+    id: questionNumber(node, selectors),
     kind: kind,
     stem: extractContent(title, images).replace(
       /^(?:\d+\s*[.．、]|[（(]\d+[)）])\s*/,

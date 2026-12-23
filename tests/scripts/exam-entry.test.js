@@ -137,3 +137,33 @@ it("reports preview solving failures without claiming completion", async () => {
   expect(fillAnswer).not.toHaveBeenCalled();
   expect(backend.confirm).toHaveBeenLastCalledWith("考试处理失败：模型不可用");
 });
+
+it("fills repeated numbers in separate sections by path even with reversed answers", async () => {
+  setupPreview();
+  const nodes = document.querySelectorAll(".questionLi");
+  for (const node of nodes) {
+    const title = node.querySelector("h3");
+    title.firstChild.textContent = "1. ";
+    const heading = document.createElement("h2");
+    heading.className = "type_tit";
+    heading.textContent = title.querySelector("span").textContent;
+    node.prepend(heading);
+  }
+  backend.invoke
+    .mockResolvedValueOnce({ switchingCd: null })
+    .mockResolvedValueOnce([
+      { index: "2.1", content: "B", explanation: "" },
+      { index: "1.1", content: "A", explanation: "" },
+    ]);
+  await main();
+  expect(
+    vi.mocked(fillAnswer).mock.calls.map(([node, content]) => [node, content]),
+  ).toEqual([
+    [nodes[0], "A"],
+    [nodes[1], "B"],
+  ]);
+  expect(backend.confirm).toHaveBeenLastCalledWith(
+    expect.stringContaining("需人工处理的题号：3.1（排序题）"),
+    expect.anything(),
+  );
+});

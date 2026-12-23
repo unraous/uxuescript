@@ -79,6 +79,21 @@ describe("exam preview DOM", () => {
     expect(JSON.stringify(folio)).not.toMatch(/标记|保存|清除格式|第1空/);
   });
 
+  it("preserves subquestion paths when a shared group restarts numbering", () => {
+    const doc = parse();
+    const title = doc.querySelector("#sigleQuestionDiv_882379319 .mark_name");
+    title.firstChild.textContent = "1. ";
+    const { folio, anchors } = parseFolio(doc, SELECTORS.examPreview);
+    expect(
+      questions(folio.entries)
+        .slice(0, 4)
+        .map(({ id }) => id),
+    ).toEqual(["1.1", "2.1.1", "2.1.2", "2.1.3"]);
+    expect(anchors.get("2.1.1").node.closest(".questionLi")).toBe(
+      title.closest(".questionLi"),
+    );
+  });
+
   it("owns common option images on the material rather than each child", () => {
     const doc = parse();
     doc.querySelector("#sigleQuestionDiv_882379319 .p_wid805").innerHTML =
@@ -321,4 +336,33 @@ it("waits for the body focus handler to show the save button", async () => {
   expect(
     editors.get("answerEditor8823793085").setContent,
   ).toHaveBeenCalledOnce();
+});
+
+it("keeps all 100 anchors when exam sections restart at question 1", () => {
+  const doc = document.implementation.createHTMLDocument();
+  doc.body.innerHTML = ["单选题", "填空题", "判断题"]
+    .map((kind, section) =>
+      Array.from(
+        { length: section === 2 ? 40 : 30 },
+        (_, index) => `
+      <div class="questionLi">
+        ${index === 0 ? `<h2 class="type_tit">${kind}</h2>` : ""}
+        <h3>${index + 1}. <span class="colorShallow">(${kind})</span>题干</h3>
+        <form><div class="stem_answer">${section === 1 ? '<div class="Answer"></div>' : ""}</div></form>
+      </div>`,
+      ).join(""),
+    )
+    .join("");
+  const { folio, anchors } = parseFolio(doc, SELECTORS.examPreview);
+  const ids = questions(folio.entries).map(({ id }) => id);
+  expect(new Set(ids).size).toBe(100);
+  expect(anchors.size).toBe(100);
+  const nodes = doc.querySelectorAll(".questionLi");
+  ids.forEach((id, index) => expect(anchors.get(id).node).toBe(nodes[index]));
+  expect([ids[0], ids[30], ids[60], ids[99]]).toEqual([
+    "1.1",
+    "2.1",
+    "3.1",
+    "3.40",
+  ]);
 });
