@@ -1,25 +1,27 @@
 import { preserveFocusState } from "./focus.js";
 
 /**
- * 请求顶层页面导航；跨域直接导航失败时沿用消息转发路径。
+ * 请求顶层页面导航；相对地址按当前 frame 解析，跨域直接导航失败时沿用消息转发路径。
  * @param {string} url 目标地址。
  * @returns {void}
  */
 const safeNavigate = (url) => {
   if (url.startsWith("javascript:")) return;
+  // 平台常在子 frame 中以相对路径调用 window.open，直接交给顶层会按顶层域名解析。
+  const target = new URL(url, window.location.href).href;
   if (window === window.top) {
-    window.location.href = url;
+    window.location.href = target;
     return;
   }
   // 跨域 frame 直接改 top.location 会被浏览器静默拦下，这里的读取会抛错，
   // 因而跨域时改走消息转发，由顶层页面完成导航。
   try {
     if (window.top.location.href) {
-      window.top.location.href = url;
+      window.top.location.href = target;
       return;
     }
   } catch {
-    window.top.postMessage({ __uxue_navigate: url }, "*");
+    window.top.postMessage({ __uxue_navigate: target }, "*");
   }
 };
 
