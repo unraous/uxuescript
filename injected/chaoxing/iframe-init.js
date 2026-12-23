@@ -1,26 +1,19 @@
 import { preserveFocusState } from "./focus.js";
 
 /**
- * 请求顶层页面导航；跨域直接导航失败时沿用消息转发路径。
+ * 按当前 frame 解析地址，由顶层页面执行导航。
  * @param {string} url 目标地址。
  * @returns {void}
  */
 const safeNavigate = (url) => {
   if (url.startsWith("javascript:")) return;
+  // 平台常在子 frame 中以相对路径调用 window.open，直接交给顶层会按顶层域名解析。
+  const target = new URL(url, window.location.href).href;
   if (window === window.top) {
-    window.location.href = url;
+    window.location.href = target;
     return;
   }
-  // 跨域 frame 直接改 top.location 会被浏览器静默拦下，这里的读取会抛错，
-  // 因而跨域时改走消息转发，由顶层页面完成导航。
-  try {
-    if (window.top.location.href) {
-      window.top.location.href = url;
-      return;
-    }
-  } catch {
-    window.top.postMessage({ __uxue_navigate: url }, "*");
-  }
+  window.top.postMessage({ __uxue_navigate: target }, "*");
 };
 
 /**
@@ -34,70 +27,41 @@ const handleNavigationMessage = (event) => {
 };
 
 /**
- * 判断锚点是否要求打开到新窗口或顶层窗口。
+ * 仅接管指向其他窗口的链接。文档捕获时阻止默认跳转，离线锚点保留原生事件派发。
  * @param {HTMLAnchorElement} link 锚点元素。
- * @returns {boolean}
+ * @param {MouseEvent} [event] 文档捕获的点击事件。
  */
-const opensInTop = (link) => {
-  const target = link.getAttribute("target") || link.target;
-  return target === "_blank" || target === "_top" || target === "_parent";
-};
-
-/**
- * 将打开新窗口、父窗口或顶层窗口的链接转交给顶层导航。
- * @param {MouseEvent} e 点击事件。
- * @returns {void}
- */
-const handleLinkClick = (e) => {
-  const eventTarget = e.target;
-  if (!(eventTarget instanceof Element)) return;
-
-  const link = eventTarget.closest("a[href]");
-  if (!(link instanceof HTMLAnchorElement)) return;
-
+const navigateLink = (link, event) => {
   const href = link.getAttribute("href");
   if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
+  if (!["_blank", "_top", "_parent"].includes(link.target)) return;
 
-  if (opensInTop(link)) {
-    e.preventDefault();
-    e.stopPropagation();
-    safeNavigate(link.href);
-  }
-};
-
-/**
- * 接管尚未插入文档的锚点。部分平台（如继续教育平台）通过
- * `a.dispatchEvent(new MouseEvent("click"))` 打开学习页，这类事件不经过
- * document，只能在派发入口拦截，否则点击会被静默丢弃。
- * @param {HTMLAnchorElement} link 锚点元素。
- * @returns {void}
- */
-const navigateDetachedLink = (link) => {
-  const href = link.getAttribute("href");
-  if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
-  if (!opensInTop(link)) return;
+  event?.preventDefault();
+  event?.stopPropagation();
   safeNavigate(link.href);
 };
 
+/** @param {MouseEvent} event 点击事件。 */
+const handleLinkClick = (event) => {
+  if (!(event.target instanceof Element)) return;
+  const link = event.target.closest("a[href]");
+  if (link instanceof HTMLAnchorElement) navigateLink(link, event);
+};
+
 /**
- * 拦截动态锚点的 click 调用与事件派发。
+ * 继教平台会在未插入文档的锚点上直接派发点击，document 捕获不到这些事件。
  * @returns {void}
  */
 const installDetachedLinkBridge = () => {
-  const anchorClick = HTMLAnchorElement.prototype.click;
-  HTMLAnchorElement.prototype.click = function () {
-    if (!this.isConnected) navigateDetachedLink(this);
-    return anchorClick.apply(this, arguments);
+  const anchor = HTMLAnchorElement.prototype;
+  const { click, dispatchEvent } = anchor;
+  anchor.click = function () {
+    if (!this.isConnected) navigateLink(this);
+    return click.call(this);
   };
 
-  const dispatchEvent = EventTarget.prototype.dispatchEvent;
-  EventTarget.prototype.dispatchEvent = function (/** @type {Event} */ event) {
-    if (
-      event?.type === "click" &&
-      this instanceof HTMLAnchorElement &&
-      !this.isConnected
-    )
-      navigateDetachedLink(this);
+  anchor.dispatchEvent = function (/** @type {Event} */ event) {
+    if (event?.type === "click" && !this.isConnected) navigateLink(this);
     return dispatchEvent.call(this, event);
   };
 };
