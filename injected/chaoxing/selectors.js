@@ -56,10 +56,8 @@ const workExam = {
     shared: /** @type {typeof sharedOptions | null} */ (null),
   },
   matching: {
-    groups: [
-      ".stem_answer .line_wid_half.fl .lineCt",
-      ".stem_answer .line_wid_half.fr .lineCt",
-    ],
+    // 章节测验（div.singleQuesId）不含 .stem_answer 外层，省略该前缀以兼容作业、考试与测验。
+    groups: [".line_wid_half.fl .lineCt", ".line_wid_half.fr .lineCt"],
     text: ".wid350",
     row: /** @param {string} value */ (value) =>
       `.line_answer_ct[index="${value}"]`,
@@ -127,6 +125,16 @@ export const SELECTORS = {
     textInputs: 'textarea[id^="answer"], textarea',
     textSave: /** @type {{container: string, button: string} | null} */ (null),
     blanks: ".blankItemDiv",
+    matching: {
+      groups: [
+        ".firstUlList > li:not(.groupTitile):not(.groupTitle)",
+        ".secondUlList > li:not(.groupTitile):not(.groupTitle)",
+      ],
+      label: "i.fl, span[data], i",
+      rows: ".thirdUlList .lineOption, .lineOption",
+      rowLabel: ".matchNum",
+      select: "select.dept_select, select",
+    },
     // 暂保留既有结构规则；当前 Quiz 样本只有普通题，分区及材料题待验证。
     folio: {
       section: ".type_tit",

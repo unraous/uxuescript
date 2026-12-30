@@ -36,7 +36,13 @@ export const main = async () => {
       ))
     )
       return;
-    const form = await wait.element(null, SELECTORS.workExam.form, document);
+    const form = await wait.element(
+      null,
+      SELECTORS.workExam.form,
+      document,
+      "",
+      15000,
+    );
     skipped = await answerPage(form, SELECTORS.workExam, true);
     await saveWork();
   } catch (error) {

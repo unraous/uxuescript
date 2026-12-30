@@ -278,6 +278,63 @@ describe("user-provided Chaoxing exam HTML", () => {
     });
   });
 
+  it("extracts all-image stem and options including lazy data-original images", () => {
+    const node = document.createElement("div");
+    node.className = "questionLi singleQuesId";
+    node.innerHTML = `
+      <h3 class="mark_name">2. <span class="colorShallow">(单选题)</span>
+        <img data-original="https://mooc1.chaoxing.com/ananas/latex/p/395942" src="">
+      </h3>
+      <div class="stem_answer">
+        <div class="answerBg"><span class="num_option" data="A">A</span><div class="answer_p"><img src="https://mooc1.chaoxing.com/ananas/latex/p/1"></div></div>
+        <div class="answerBg"><span class="num_option" data="B">B</span><div class="answer_p"><img src="https://mooc1.chaoxing.com/ananas/latex/p/2"></div></div>
+      </div>`;
+    document.body.append(node);
+
+    expect(extractQuestion(node, SELECTORS.workExam)).toEqual({
+      id: "2",
+      kind: "单选题",
+      stem: "[图片1]",
+      options: ["A [图片2]", "B [图片3]"],
+      images: [
+        {
+          marker: "图片1",
+          url: "https://mooc1.chaoxing.com/ananas/latex/p/395942",
+        },
+        { marker: "图片2", url: "https://mooc1.chaoxing.com/ananas/latex/p/1" },
+        { marker: "图片3", url: "https://mooc1.chaoxing.com/ananas/latex/p/2" },
+      ],
+    });
+  });
+
+  it("ignores non-http data-original placeholders and falls back to valid src", () => {
+    const node = document.createElement("div");
+    node.className = "questionLi singleQuesId";
+    node.innerHTML = `
+      <h3 class="mark_name">3. <span class="colorShallow">(单选题)</span>
+        <img data-original="javascript:void(0)" src="https://p.cldisk.com/real.png">
+      </h3>
+      <div class="stem_answer">
+        <div class="answerBg"><span class="num_option" data="A">A</span><div class="answer_p">文本A</div></div>
+        <div class="answerBg"><span class="num_option" data="B">B</span><div class="answer_p">文本B</div></div>
+      </div>`;
+    document.body.append(node);
+
+    expect(extractQuestion(node, SELECTORS.workExam)).toMatchObject({
+      stem: "[图片1]",
+      images: [{ marker: "图片1", url: "https://p.cldisk.com/real.png" }],
+    });
+  });
+
+  it("rejects invalid judgment answers instead of silently selecting option B", async () => {
+    const node = document.createElement("div");
+    node.innerHTML = `<span class="colorShallow newZy_TItle">判断题</span><div class="stem_answer"><span class="num_option" data="true"></span><span class="num_option" data="false"></span></div>`;
+    document.body.append(node);
+    await expect(fillAnswer(node, "C", SELECTORS.workExam)).rejects.toThrow(
+      "判断题 AI 答案无效",
+    );
+  });
+
   it("extracts both matching groups using displayed labels and leaves the page title intact", () => {
     const node = load(matchingHtml);
     const originalTitle = node.querySelector(".mark_name").innerHTML;
@@ -350,5 +407,171 @@ describe("user-provided Chaoxing exam HTML", () => {
     fillMatching(node, question.options, matchingAnswer);
     expect(clicks[0]).toEqual(["4", "A", "A"]);
     expect(clicks).toHaveLength(9);
+  });
+
+  it("extracts and fills chapter-quiz matching questions without a .stem_answer wrapper", () => {
+    const node = document.createElement("div");
+    node.className = "singleQuesId";
+    node.innerHTML = `
+      <div class="TiMu newTiMu" data="11">
+        <div class="Zy_TItle clearfix">
+          <i class="fl">1</i>
+          <div class="fontLabel"><span class="newZy_TItle">【连线题】</span><p>Match items</p></div>
+        </div>
+        <div class="clearfix">
+          <div class="line_wid_half fl">
+            <div class="lineCt"><span class="fl" data="2">1.</span><div class="fl wid350"><p>苹果</p></div></div>
+            <div class="lineCt"><span class="fl" data="1">2.</span><div class="fl wid350"><p>书</p></div></div>
+          </div>
+          <div class="line_wid_half fr">
+            <div class="lineCt"><span class="fl" data="B">A.</span><div class="fl wid350"><p>book</p></div></div>
+            <div class="lineCt"><span class="fl" data="A">B.</span><div class="fl wid350"><p>apple</p></div></div>
+          </div>
+          <div class="line_answer">
+            <div class="line_answer_ct" index="2">
+              <strong class="selectBox fl"><p></p><ul class="options"><li data="B"><a>A</a></li><li data="A"><a>B</a></li></ul></strong>
+            </div>
+            <div class="line_answer_ct" index="1">
+              <strong class="selectBox fl"><p></p><ul class="options"><li data="B"><a>A</a></li><li data="A"><a>B</a></li></ul></strong>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    document.body.append(node);
+
+    const question = extractQuestion(node, SELECTORS.quiz);
+    expect(question.options).toEqual([
+      "第1组 1 苹果",
+      "第1组 2 书",
+      "第2组 A book",
+      "第2组 B apple",
+    ]);
+
+    const clicks = recordChoices(node);
+    fillMatching(node, question.options, "1：B；2：A");
+    expect(clicks).toEqual([
+      ["2", "A", "B"],
+      ["1", "B", "A"],
+    ]);
+  });
+
+  it("extracts and fills chapter-quiz beautiSelect/Chosen matching questions", () => {
+    const node = document.createElement("div");
+    node.className = "singleQuesId";
+    node.innerHTML = `
+      <div class="TiMu newTiMu" data="11">
+        <div class="Zy_TItle clearfix">
+          <i class="fl">1</i>
+          <div class="fontLabel"><span class="newZy_TItle">【连线题】</span><p>Match each task with its category.</p></div>
+        </div>
+        <div class="matching beautiSelect">
+          <ul class="ulTop firstUlList">
+            <li class="groupTitile">第一组：</li>
+            <li><i class="fl">1.</i><p>Answer client emails</p></li>
+            <li><i class="fl">2.</i><p>Prepare quarterly report</p></li>
+          </ul>
+          <ul class="ulTop secondUlList">
+            <li class="groupTitile">第二组：</li>
+            <li><i class="fl">A.</i><p>Important &amp; Not Urgent</p></li>
+            <li><i class="fl">B.</i><p>Urgent &amp; Important</p></li>
+          </ul>
+          <ul class="ulTop thirdUlList">
+            <span class="tip">请选择对应项</span>
+            <li class="lineOption">
+              <span class="matchNum">1</span>
+              <span class="matchLine"></span>
+              <span class="matchSelect fl">
+                <select class="dept_select">
+                  <option value="">请选择</option>
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                </select>
+                <div class="chosen-container chosen-container-single chosen-container-single-nosearch">
+                  <a class="chosen-single chosen-default"></a>
+                  <div class="chosen-drop"></div>
+                </div>
+              </span>
+            </li>
+            <li class="lineOption">
+              <span class="matchNum">2</span>
+              <span class="matchLine"></span>
+              <span class="matchSelect fl">
+                <select class="dept_select">
+                  <option value="">请选择</option>
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                </select>
+                <div class="chosen-container chosen-container-single chosen-container-single-nosearch">
+                  <a class="chosen-single chosen-default"></a>
+                  <div class="chosen-drop"></div>
+                </div>
+              </span>
+            </li>
+          </ul>
+        </div>
+      </div>`;
+    document.body.append(node);
+
+    const question = extractQuestion(node, SELECTORS.quiz);
+    expect(question).toEqual({
+      id: "1",
+      kind: "连线题",
+      stem: "【连线题】Match each task with its category.",
+      options: [
+        "第1组 1 Answer client emails",
+        "第1组 2 Prepare quarterly report",
+        "第2组 A Important & Not Urgent",
+        "第2组 B Urgent & Important",
+      ],
+      images: [],
+    });
+
+    /** @type {[Element, string, unknown][]} */
+    const triggered = [];
+    vi.stubGlobal("$", (/** @type {Element} */ el) => ({
+      trigger: (/** @type {string} */ event, /** @type {unknown} */ data) =>
+        triggered.push([el, event, data]),
+    }));
+
+    fillMatching(node, question.options, "1:B;2:A");
+    const selects = /** @type {NodeListOf<HTMLSelectElement>} */ (
+      node.querySelectorAll("select.dept_select")
+    );
+    expect(selects[0].value).toBe("B");
+    expect(selects[1].value).toBe("A");
+    expect(triggered).toEqual([
+      [selects[0], "chosen:updated", undefined],
+      [selects[0], "change", { selected: "B" }],
+      [selects[1], "chosen:updated", undefined],
+      [selects[1], "change", { selected: "A" }],
+    ]);
+  });
+
+  it("fails fast with DOM diagnostics when a matching question yields no groups", () => {
+    const node = document.createElement("div");
+    node.className = "singleQuesId";
+    node.innerHTML = `
+      <div class="TiMu newTiMu" data="11">
+        <div class="Zy_TItle clearfix">
+          <i class="fl">1</i>
+          <div class="fontLabel"><span class="newZy_TItle">【连线题】</span><p>Match</p></div>
+        </div>
+        <div class="custom_match"><select class="match_select"></select></div>
+      </div>`;
+    document.body.append(node);
+
+    expect(() => extractQuestion(node, SELECTORS.quiz)).toThrow(
+      /连线题未提取到选项分组.*div\.custom_match.*select\.match_select/,
+    );
+  });
+
+  it("does not click earlier matching dropdowns when a later pair is invalid", () => {
+    const node = load(matchingHtml);
+    const clicks = recordChoices(node);
+    const question = extractQuestion(node, SELECTORS.workExam);
+    expect(() => fillMatching(node, question.options, "1:G;2:Z")).toThrow(
+      "连线题未找到配对 2:Z 对应的选项",
+    );
+    expect(clicks).toHaveLength(0);
   });
 });

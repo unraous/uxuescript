@@ -43,6 +43,33 @@ const latex = (image) => {
 };
 
 /**
+ * 优先解析懒加载 data-original，再回退到 src，仅接受 http/https/data 协议地址。
+ * @param {Element} image
+ */
+const resolveImageUrl = (image) => {
+  const candidates = [
+    image.getAttribute("data-original")?.trim(),
+    image.getAttribute("src")?.trim(),
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    try {
+      const parsed = new URL(raw, image.ownerDocument.baseURI);
+      if (
+        parsed.protocol === "http:" ||
+        parsed.protocol === "https:" ||
+        parsed.protocol === "data:"
+      ) {
+        return parsed.href;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+};
+
+/**
  * @param {Element} root
  * @param {{marker: string, url: string}[]} images
  */
@@ -54,13 +81,10 @@ export const extractContent = (root, images) => {
       image.replaceWith(` [公式: ${source}] `);
       continue;
     }
-    const src = image.getAttribute("src");
-    assert(src, "题目图片缺少地址");
+    const url = resolveImageUrl(image);
+    assert(url, "题目图片缺少有效地址");
     const marker = `图片${images.length + 1}`;
-    images.push({
-      marker,
-      url: new URL(src, image.ownerDocument.baseURI).href,
-    });
+    images.push({ marker, url });
     image.replaceWith(` [${marker}] `);
   }
   return text(clone);

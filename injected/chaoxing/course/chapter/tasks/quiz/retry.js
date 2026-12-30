@@ -18,7 +18,7 @@ export const createRetryState = () => ({
 /** @param {Element} node */
 const optionsFor = (node) => {
   const kind = classifyQuestion(
-    node.querySelector(SELECTORS.quiz.kind).textContent,
+    node.querySelector(SELECTORS.quiz.kind)?.textContent ?? "",
   );
   const selector =
     kind === QuestionType.MultipleChoice
@@ -28,7 +28,7 @@ const optionsFor = (node) => {
   const labels = options.map((option, index) =>
     kind === QuestionType.Judgment
       ? String.fromCharCode(65 + index)
-      : option.getAttribute("data"),
+      : (option.getAttribute("data") ?? ""),
   );
   return { kind, options, labels };
 };
@@ -89,6 +89,35 @@ const createQuestion = (node) => {
     right: null,
     half: null,
   };
+};
+
+/**
+ * 判断已不及格的测验页是否需要先由模型作答：页面不含可枚举的选择/判断题，
+ * 或存在尚未判对的非选择/判断题（如填空、简答、连线）时返回 true。
+ * @param {Document} doc
+ * @returns {boolean}
+ */
+export const needsModelAttempt = (doc) => {
+  const nodes = Array.from(doc.querySelectorAll(SELECTORS.quiz.question));
+  let hasRetryable = false;
+  for (const node of nodes) {
+    const { kind, labels } = optionsFor(node);
+    const retryable =
+      [
+        QuestionType.SingleChoice,
+        QuestionType.MultipleChoice,
+        QuestionType.Judgment,
+      ].includes(kind) && labels.filter(Boolean).length >= 2;
+    if (retryable) {
+      hasRetryable = true;
+      continue;
+    }
+    const isRight = Boolean(
+      node.querySelector(`${SELECTORS.quiz.answerBox} ${SELECTORS.quiz.right}`),
+    );
+    if (!isRight) return true;
+  }
+  return !hasRetryable;
 };
 
 /** @param {Document} doc @param {RetryState} state */
@@ -152,8 +181,8 @@ const orderedCandidates = (question) => {
   return candidates;
 };
 
-/** @param {RetryState} state */
-const chooseAnswers = (state) => {
+/** @param {RetryState} state @param {Element[]} nodes */
+const chooseAnswers = (state, nodes) => {
   // Later questions vary first: preserve multiple-choice answers while trying
   // the single-choice and judgment combinations.
   const questions = state.questions.map((question, index) => ({
@@ -181,7 +210,19 @@ const chooseAnswers = (state) => {
     return false;
   };
 
-  assert(select(0), "测验可尝试的答案组合已用尽");
+  const kindSummary = nodes
+    .map(
+      (node) =>
+        node
+          .querySelector(SELECTORS.quiz.kind)
+          ?.textContent.replace(/\s+/g, " ")
+          .trim() || "未知题型",
+    )
+    .join("、");
+  assert(
+    select(0),
+    `测验可尝试的答案组合已用尽${kindSummary ? ` (题型: ${kindSummary})` : ""}`,
+  );
   return answers;
 };
 
@@ -190,7 +231,7 @@ export const fillRetry = async (doc, state, hasFeedback) => {
   const nodes = Array.from(doc.querySelectorAll(SELECTORS.quiz.question));
   assert(nodes.length, "重做页面未找到测验题目");
   if (hasFeedback) updateFeedback(nodes, state);
-  const answers = chooseAnswers(state);
+  const answers = chooseAnswers(state, nodes);
   for (const [index, answer] of answers.entries()) {
     if (answer) await fillAnswer(nodes[index], answer, SELECTORS.quiz);
   }

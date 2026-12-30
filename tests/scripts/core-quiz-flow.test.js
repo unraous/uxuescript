@@ -150,4 +150,85 @@ describe("chapter quiz submission loop", () => {
     expect(answerPage).not.toHaveBeenCalled();
     expect(flow.attempts).toEqual(["B"]);
   });
+  it("tracks replaced quiz iframe document until questions render", async () => {
+    const initial = document.implementation.createHTMLDocument();
+    initial.body.innerHTML = "<div>loading...</div>";
+    const ready = quizPage(false, "A");
+    const flow = setup([ready]);
+    const taskDoc = document.implementation.createHTMLDocument();
+    taskDoc.body.innerHTML = '<iframe id="frame_content"></iframe>';
+    const frame = taskDoc.querySelector("iframe");
+    let polls = 0;
+    Object.defineProperty(frame, "contentDocument", {
+      get: () => (++polls < 3 ? initial : ready),
+    });
+    vi.mocked(wait.iframeDoc).mockResolvedValueOnce(initial);
+    await handleQuiz(taskDoc, flow.container);
+    expect(answerPage).toHaveBeenCalledWith(ready, expect.any(Object), false);
+    expect(flow.attempts).toEqual(["A"]);
+  });
+  it("finishes cleanly when submission completes without opening confirmation modal", async () => {
+    const page = quizPage(false, "A");
+    const flow = setup([page]);
+    const submitBtn = page.querySelector(".btnSubmit");
+    const cloned = submitBtn.cloneNode(true);
+    submitBtn.replaceWith(cloned);
+    cloned.addEventListener("click", () => {
+      flow.attempts.push("A");
+      flow.container.classList.add("ans-job-finished");
+    });
+    await flow.run();
+    expect(flow.attempts).toEqual(["A"]);
+  });
+  it("retries clicking submit once when confirmation modal does not open on first click", async () => {
+    const page = quizPage(false, "A");
+    const flow = setup([page]);
+    const modal = document.querySelector("#workpop");
+    const submitBtn = page.querySelector(".btnSubmit");
+    const cloned = submitBtn.cloneNode(true);
+    submitBtn.replaceWith(cloned);
+    let clicks = 0;
+    cloned.addEventListener("click", () => {
+      clicks++;
+      flow.attempts.push("A");
+      if (clicks === 2) modal.setAttribute("style", "display:block");
+    });
+    await flow.run();
+    expect(clicks).toBe(2);
+    expect(flow.attempts).toEqual(["A", "A"]);
+  });
+  it("runs answerPage once on an already-failed quiz with no retryable choice questions", async () => {
+    const makePage = () => {
+      const doc = document.implementation.createHTMLDocument();
+      doc.body.innerHTML = `
+        <div class="testTit_status">未达到及格线请重做</div>
+        <div class="singleQuesId"><div class="newZy_TItle">填空题</div><textarea id="answer1"></textarea></div>
+        <a class="btnSubmit"></a>`;
+      return doc;
+    };
+    const passFlow = setup([makePage()]);
+    await passFlow.run();
+    expect(answerPage).toHaveBeenCalledOnce();
+    expect(passFlow.attempts).toHaveLength(1);
+
+    vi.mocked(answerPage).mockClear();
+    const failTwiceFlow = setup([makePage(), makePage()]);
+    await expect(failTwiceFlow.run()).rejects.toThrow("答案组合已用尽");
+    expect(answerPage).toHaveBeenCalledOnce();
+  });
+  it("runs answerPage once on an already-failed mixed quiz when a non-choice question is not marked right", async () => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = `
+      <div class="testTit_status">未达到及格线请重做</div>
+      <div class="singleQuesId">
+        <div class="newZy_TItle">单选题</div>
+        <span data="A" class="num_option check_answer"></span>
+        <span data="B" class="num_option"></span>
+      </div>
+      <div class="singleQuesId"><div class="newZy_TItle">填空题</div><textarea id="answer1"></textarea></div>
+      <a class="btnSubmit"></a>`;
+    const flow = setup([doc]);
+    await flow.run();
+    expect(answerPage).toHaveBeenCalledOnce();
+  });
 });

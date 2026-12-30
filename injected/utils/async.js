@@ -34,6 +34,7 @@ const getReadyIframeDoc = (iframe, prevDoc) => {
     if (
       doc?.location?.href !== "about:blank" &&
       doc !== prevDoc &&
+      doc?.readyState !== "loading" &&
       doc?.body?.children?.length
     ) {
       return doc;
@@ -56,12 +57,12 @@ export const wait = {
    */
   until: async (getter, timeout = 5000, interval = 250) => {
     const start = performance.now();
-    while (performance.now() - start < timeout) {
-      const value = await getter();
-      if (value) return value;
-      await sleep(interval);
+    let value = await getter();
+    while (!value && performance.now() - start < timeout) {
+      if (interval > 0) await sleep(interval);
+      value = await getter();
     }
-    return null;
+    return value || null;
   },
   /**
    * 执行前置操作后，等待非空元素列表；errorMsg=false 时超时返回空数组。
@@ -69,14 +70,21 @@ export const wait = {
    * @param {string} selector CSS 选择器。
    * @param {Document|Element} root 查询范围。
    * @param {string|false} [errorMsg] 自定义超时错误，false 表示不抛错。
+   * @param {number} [timeout=5000] 超时时间，单位毫秒。
    * @returns {Promise<HTMLElement[]>}
    */
-  elements: async (preAction, selector, root, errorMsg = "") => {
+  elements: async (
+    preAction,
+    selector,
+    root,
+    errorMsg = "",
+    timeout = 5000,
+  ) => {
     if (preAction) await preAction();
     const nodes = await wait.until(() => {
       const list = Array.from(root.querySelectorAll(selector));
       return list.length ? list : null;
-    });
+    }, timeout);
     if (errorMsg !== false)
       assert(nodes?.length, errorMsg || `等待 DOM 元素列表 [${selector}] 超时`);
     return /** @type {HTMLElement[]} */ (nodes ?? []);
@@ -87,11 +95,12 @@ export const wait = {
    * @param {string} selector CSS 选择器。
    * @param {Document|Element} root 查询范围。
    * @param {string|false} [errorMsg] 自定义超时错误，false 表示不抛错。
+   * @param {number} [timeout=5000] 超时时间，单位毫秒。
    * @returns {Promise<HTMLElement|null>}
    */
-  element: async (preAction, selector, root, errorMsg = "") => {
+  element: async (preAction, selector, root, errorMsg = "", timeout = 5000) => {
     if (preAction) await preAction();
-    const node = await wait.until(() => root.querySelector(selector));
+    const node = await wait.until(() => root.querySelector(selector), timeout);
     if (errorMsg !== false)
       assert(node, errorMsg || `等待 DOM 节点 [${selector}] 超时`);
     return /** @type {HTMLElement|null} */ (node);
@@ -102,22 +111,35 @@ export const wait = {
    * @param {string} selector iframe 选择器。
    * @param {Document|Element} root 查询范围。
    * @param {string} [errorMsg] 自定义超时错误。
+   * @param {number} [timeout=5000] 超时时间，单位毫秒。
    * @returns {Promise<Document>}
    */
-  iframeDoc: async (preAction, selector, root, errorMsg = "") => {
+  iframeDoc: async (
+    preAction,
+    selector,
+    root,
+    errorMsg = "",
+    timeout = 5000,
+  ) => {
     let oldDoc = null;
     if (typeof preAction === "function") {
-      oldDoc =
-        /** @type {HTMLIFrameElement|null} */ (root.querySelector(selector))
-          ?.contentDocument ?? null;
+      try {
+        oldDoc =
+          /** @type {HTMLIFrameElement|null} */ (root.querySelector(selector))
+            ?.contentDocument ?? null;
+      } catch (error) {
+        console.warn("读取旧 iframe 文档失败，继续等待切换", error);
+      }
       await preAction();
     }
 
-    const doc = await wait.until(() =>
-      getReadyIframeDoc(
-        /** @type {HTMLIFrameElement|null} */ (root.querySelector(selector)),
-        oldDoc,
-      ),
+    const doc = await wait.until(
+      () =>
+        getReadyIframeDoc(
+          /** @type {HTMLIFrameElement|null} */ (root.querySelector(selector)),
+          oldDoc,
+        ),
+      timeout,
     );
     assert(doc, errorMsg || `等待 iframe [${selector}] 框架文档超时`);
     return doc;

@@ -73,7 +73,7 @@ export const applyAnswers = async (folio, anchors, answers) => {
  * @param {boolean} [allowPartial=false]
  */
 export const answerPage = async (root, selectors, allowPartial = false) => {
-  await wait.elements(null, selectors.question, root);
+  await wait.elements(null, selectors.question, root, "", 15000);
   const { folio, anchors } = parseFolio(root, selectors);
   const doc =
     root.nodeType === 9 ? /** @type {Document} */ (root) : root.ownerDocument;
