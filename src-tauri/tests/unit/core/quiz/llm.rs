@@ -449,3 +449,61 @@ async fn general_config_controls_batch_size() {
         .collect();
     assert_eq!(sizes, vec![2, 1]);
 }
+
+#[tokio::test]
+async fn choice_out_of_range_retries_with_hint_and_falls_back_in_strict_quiz() {
+    use crate::test_support::http::serve_sequence;
+    let two_option_questions = vec![
+        Question {
+            data: crate::core::quiz::QuestionData {
+                id: "1".into(),
+                kind: "单选题".into(),
+                stem: "[图片1]".into(),
+                options: vec!["A [图片2]".into(), "B [图片3]".into()],
+                blank_count: None,
+            },
+            images: Vec::new(),
+        },
+        Question {
+            data: crate::core::quiz::QuestionData {
+                id: "2".into(),
+                kind: "单选题".into(),
+                stem: "[图片1]".into(),
+                options: vec!["A [图片2]".into(), "B [图片3]".into(), "C [图片4]".into()],
+                blank_count: None,
+            },
+            images: Vec::new(),
+        },
+    ];
+    let bad = response(
+        &LLMProtocol::OpenAIChatCompletions,
+        json!({"answers":[
+            {"index":"1","explanation":"mock","content":"D"},
+            {"index":"2","explanation":"mock","content":"C"}
+        ]}),
+    );
+    let (url, requests) = serve_sequence(vec![(200, bad.clone()); 3]).await;
+    let mut provider = crate::config::llm::LLMConfig::default()
+        .providers
+        .into_inner()
+        .remove("bigmodel")
+        .unwrap();
+    provider.base_url = url;
+    let answers = super::solve(
+        &provider,
+        folio(two_option_questions),
+        Default::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(answers[0].content, "A");
+    assert_eq!(answers[1].content, "C");
+    let requests = requests.await.unwrap();
+    assert_eq!(requests.len(), 3);
+    assert!(
+        requests[1].body["messages"][1]["content"]
+            .to_string()
+            .contains("不在可选项 [A, B] 中")
+    );
+}

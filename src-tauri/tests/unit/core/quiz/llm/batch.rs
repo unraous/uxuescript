@@ -105,3 +105,88 @@ fn rejects_missing_blank_counts_and_duplicate_ids_before_requests() {
             .contains("重复")
     );
 }
+
+#[test]
+fn splits_image_heavy_questions_within_per_batch_image_cap() {
+    let entries = (1..=5)
+        .map(|id| {
+            Entry::Question(Question {
+                data: crate::core::quiz::QuestionData {
+                    id: id.to_string(),
+                    kind: "单选题".into(),
+                    stem: "[图片1]".into(),
+                    options: vec![
+                        "A [图片2]".into(),
+                        "B [图片3]".into(),
+                        "C [图片4]".into(),
+                        "D [图片5]".into(),
+                    ],
+                    blank_count: None,
+                },
+                images: (1..=5)
+                    .map(|idx| QuestionImage {
+                        marker: format!("图片{idx}"),
+                        url: format!("https://p.cldisk.com/{id}-{idx}.png"),
+                    })
+                    .collect(),
+            })
+        })
+        .collect();
+    let batches = prepare(
+        Folio {
+            entries,
+            ..Default::default()
+        },
+        5,
+    )
+    .unwrap();
+    // 每题 5 张图片，单批上限 10 张，5 题拆成 2 + 2 + 1 批。
+    assert_eq!(
+        batches
+            .iter()
+            .map(|b| b.questions.len())
+            .collect::<Vec<_>>(),
+        vec![2, 2, 1]
+    );
+}
+
+#[test]
+fn keeps_zero_image_subquestions_grouped_even_when_passage_exceeds_image_cap() {
+    let passage_images = (1..=11)
+        .map(|idx| QuestionImage {
+            marker: format!("图片{idx}"),
+            url: format!("https://p.cldisk.com/p-{idx}.png"),
+        })
+        .collect();
+    let child_entries = (1..=3)
+        .map(|id| {
+            Entry::Question(Question {
+                data: crate::core::quiz::QuestionData {
+                    id: format!("1.{id}"),
+                    kind: "单选题".into(),
+                    stem: format!("Sub {id}"),
+                    options: vec!["A".into(), "B".into()],
+                    blank_count: None,
+                },
+                images: vec![],
+            })
+        })
+        .collect();
+    let batches = prepare(
+        Folio {
+            entries: vec![Entry::Section(crate::core::quiz::folio::Section {
+                title: "材料题".into(),
+                passage: Some(crate::core::quiz::folio::Passage {
+                    text: "共享材料".into(),
+                    images: passage_images,
+                }),
+                entries: child_entries,
+            })],
+            ..Default::default()
+        },
+        5,
+    )
+    .unwrap();
+    assert_eq!(batches.len(), 1);
+    assert_eq!(batches[0].questions.len(), 3);
+}

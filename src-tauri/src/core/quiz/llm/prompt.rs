@@ -8,6 +8,7 @@ use super::{
     media::{self, Image},
 };
 
+#[derive(Clone)]
 pub(super) enum Part {
     Text(String),
     Image(Image),

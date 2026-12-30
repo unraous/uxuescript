@@ -79,3 +79,63 @@ async fn configured_concurrency_limits_permits() {
         .unwrap();
     drop((second, third));
 }
+
+#[tokio::test]
+async fn serial_mode_waits_for_existing_inflight_requests_before_starting_next() {
+    let pool = Arc::new(RequestPool::new(4));
+    let inflight = pool.acquire().await.unwrap();
+    pool.shrink();
+
+    let waiting_pool = pool.clone();
+    let waiter = tokio::spawn(async move {
+        let _guard = waiting_pool.acquire().await.unwrap();
+    });
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert!(!waiter.is_finished());
+    drop(inflight);
+    tokio::time::timeout(Duration::from_secs(1), waiter)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[test]
+fn shared_pool_reuses_live_instance_and_resets_after_all_callers_finish() {
+    let key = format!("test-shared-{}", uuid::Uuid::new_v4());
+    let first = RequestPool::shared(key.clone(), 1);
+    let second = RequestPool::shared(key.clone(), 10);
+    assert!(Arc::ptr_eq(&first, &second));
+    first.shrink();
+    assert!(second.serial.load(Ordering::Acquire));
+    drop((first, second));
+
+    let fresh = RequestPool::shared(key, 4);
+    assert!(!fresh.serial.load(Ordering::Acquire));
+}
+
+#[tokio::test]
+async fn excessive_retry_after_header_returns_429_immediately_without_sleeping() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut req = [0; 2048];
+        let _ = stream.read(&mut req).unwrap();
+        let body = r#"{"error":"quota"}"#;
+        let head = format!(
+            "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 99999\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        stream.write_all(head.as_bytes()).unwrap();
+    });
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let url = format!("http://{address}/");
+    let pool = RequestPool::new(2);
+    let started = Instant::now();
+    let res = pool.send(|| client.get(&url)).await.unwrap();
+    assert_eq!(res.status(), reqwest::StatusCode::TOO_MANY_REQUESTS);
+    assert!(started.elapsed() < Duration::from_secs(2));
+    server.join().unwrap();
+}

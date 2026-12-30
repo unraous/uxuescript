@@ -1,6 +1,11 @@
 use anyhow::Result;
-use std::sync::atomic::{AtomicBool, Ordering};
-use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
+use parking_lot::Mutex as SyncMutex;
+use std::collections::HashMap;
+use std::sync::{
+    Arc, LazyLock, Weak,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
+use tokio::sync::{Mutex, Notify, Semaphore, SemaphorePermit};
 use tokio::time::{Duration, Instant};
 
 /// 同一次求解的批次共享限流冷却；恢复后错开发送，避免一起重试。
@@ -8,6 +13,18 @@ use tokio::time::{Duration, Instant};
 struct Cooldown(Mutex<Option<Instant>>);
 
 impl Cooldown {
+    /// 仅等待当前冷却期结束而不推进间隔，用于获取许可前让出并发槽位。
+    async fn wait_until_ready(&self) {
+        loop {
+            let deadline = *self.0.lock().await;
+            let Some(deadline) = deadline else { return };
+            if deadline <= Instant::now() {
+                return;
+            }
+            tokio::time::sleep_until(deadline).await;
+        }
+    }
+
     async fn wait(&self) {
         loop {
             let mut next = self.0.lock().await;
@@ -29,13 +46,31 @@ impl Cooldown {
     }
 }
 
-/// 同一次求解共用请求许可、限流冷却和串行恢复状态。
+struct InflightGuard<'a> {
+    pool: &'a RequestPool,
+    _slot: SemaphorePermit<'a>,
+    _serial: Option<SemaphorePermit<'a>>,
+}
+
+impl Drop for InflightGuard<'_> {
+    fn drop(&mut self) {
+        self.pool.inflight.fetch_sub(1, Ordering::AcqRel);
+        self.pool.drained.notify_waiters();
+    }
+}
+
+/// 同一次求解（及并发运行的多账号标签共用同一服务商时）共享请求许可、限流冷却和串行恢复状态。
 pub(super) struct RequestPool {
     slots: Semaphore,
     serial_slot: Semaphore,
     serial: AtomicBool,
+    inflight: AtomicUsize,
+    drained: Notify,
     cooldown: Cooldown,
 }
+
+static SHARED_POOLS: LazyLock<SyncMutex<HashMap<String, Weak<RequestPool>>>> =
+    LazyLock::new(|| SyncMutex::new(HashMap::new()));
 
 impl RequestPool {
     pub(super) fn new(concurrency: usize) -> Self {
@@ -43,56 +78,97 @@ impl RequestPool {
             slots: Semaphore::new(concurrency),
             serial_slot: Semaphore::new(1),
             serial: AtomicBool::new(false),
+            inflight: AtomicUsize::new(0),
+            drained: Notify::new(),
             cooldown: Cooldown::default(),
         }
     }
 
-    async fn acquire(&self) -> Result<(SemaphorePermit<'_>, Option<SemaphorePermit<'_>>)> {
-        let permit = self.slots.acquire().await?;
-        // 已发出的请求正常结束；首次 429 后的新请求统一经过串行许可。
-        let serial = if self.serial.load(Ordering::Relaxed) {
-            Some(self.serial_slot.acquire().await?)
+    /// 多个课程标签同时向同一服务商/密钥求解时共用同一并发池；
+    /// 全部在途求解结束后弱引用自动失效，下一次求解恢复配置的并发数。
+    pub(super) fn shared(key: String, concurrency: usize) -> Arc<Self> {
+        let mut pools = SHARED_POOLS.lock();
+        pools.retain(|_, pool| pool.strong_count() > 0);
+        if let Some(existing) = pools.get(&key).and_then(Weak::upgrade) {
+            return existing;
+        }
+        let pool = Arc::new(Self::new(concurrency));
+        pools.insert(key, Arc::downgrade(&pool));
+        pool
+    }
+
+    async fn acquire(&self) -> Result<InflightGuard<'_>> {
+        let slot = self.slots.acquire().await?;
+        let serial = if self.serial.load(Ordering::Acquire) {
+            let guard = self.serial_slot.acquire().await?;
+            // 收缩为串行后需等待此前已在途的请求全部结束，避免与长耗时多模态请求重叠继续撞 429。
+            loop {
+                let notified = self.drained.notified();
+                if self.inflight.load(Ordering::Acquire) == 0 {
+                    break;
+                }
+                notified.await;
+            }
+            Some(guard)
         } else {
             None
         };
-        Ok((permit, serial))
+        self.inflight.fetch_add(1, Ordering::AcqRel);
+        Ok(InflightGuard {
+            pool: self,
+            _slot: slot,
+            _serial: serial,
+        })
     }
 
     fn shrink(&self) {
-        if !self.serial.swap(true, Ordering::Relaxed) {
+        if !self.serial.swap(true, Ordering::AcqRel) {
             log::warn!("触发 API 限流，本次求解请求并发收缩为 1");
         }
     }
 
-    /// 仅对 HTTP 429 最多重试三次（含首次共四次请求）。
-    /// Retry-After 只解析整数秒，缺失或解析失败时依次等待 1、2、4 秒；
-    /// 网络发送错误直接返回，其他状态及最终响应交由协议处理函数判断。
+    /// 对 HTTP 429 最多重试六次（含首次共七次请求）。
+    /// 取服务端 Retry-After 与指数退避（1、2、4、8、16、16 秒）中的较大值，
+    /// 避免并发上限为 1 且多模态单次请求耗时较长时过早耗尽重试次数。
     pub(super) async fn send<F>(&self, build_req: F) -> Result<reqwest::Response>
     where
         F: Fn() -> reqwest::RequestBuilder,
     {
-        const MAX_RETRIES: u32 = 3;
+        const MAX_RETRIES: u32 = 6;
+        const MAX_RETRY_AFTER_SECS: u64 = 120;
 
         for retry in 0..=MAX_RETRIES {
-            let _permits = self.acquire().await?;
+            // 先等全局冷却再申请许可，避免冷却期间已占非串行槽位的批次在解冻后并发涌出。
+            self.cooldown.wait_until_ready().await;
+            let _guard = self.acquire().await?;
             self.cooldown.wait().await;
             let res = build_req().send().await?;
 
             if res.status() != reqwest::StatusCode::TOO_MANY_REQUESTS {
                 return Ok(res);
             }
-            let delay = res
+            let backoff_secs = (1u64 << retry).min(16);
+            let retry_after = res
                 .headers()
                 .get("retry-after")
-                .and_then(|h| h.to_str().ok()?.parse().ok())
-                .map(std::time::Duration::from_secs)
-                .unwrap_or_else(|| std::time::Duration::from_millis(1000 * (1 << retry)));
+                .and_then(|h| h.to_str().ok()?.trim().parse::<u64>().ok());
 
-            self.cooldown.defer(delay).await;
             self.shrink();
+            if let Some(secs) = retry_after
+                && secs > MAX_RETRY_AFTER_SECS
+            {
+                log::warn!(
+                    "API 限流 (429) 要求等待 {secs}s，超过单次重试上限 {MAX_RETRY_AFTER_SECS}s，放弃本次重试"
+                );
+                return Ok(res);
+            }
             if retry == MAX_RETRIES {
                 return Ok(res);
             }
+            let delay = Duration::from_secs(
+                retry_after.map_or(backoff_secs, |secs| secs.max(backoff_secs)),
+            );
+            self.cooldown.defer(delay).await;
             log::warn!(
                 "触发 API 限流 (429)，将在 {:?} 后进行第 {}/{} 次重试...",
                 delay,

@@ -149,7 +149,11 @@ fn assemble(leaves: &[Leaf<'_>], context: &FolioContext) -> Batch {
     }
 }
 
-/// 同一材料的题优先同批；按题数拆分时保留全部祖先材料和稳定引用。
+// 单批携带过多图片（如题干和选项全是图片时每题 5 张）会拖慢视觉模型并显著降低准确率，
+// 按图片上限自动细拆批次，同时每批至少保留 1 题。
+const MAX_IMAGES_PER_BATCH: usize = 10;
+
+/// 同一材料的题优先同批；按题数与图片上限拆分时保留全部祖先材料和稳定引用。
 pub(super) fn prepare(folio: Folio, size: usize) -> Result<Vec<Batch>> {
     let mut leaves = Vec::new();
     collect(&folio.entries, "p", &[], &mut leaves);
@@ -157,8 +161,27 @@ pub(super) fn prepare(folio: Folio, size: usize) -> Result<Vec<Batch>> {
 
     let mut batches = Vec::new();
     for group in leaves.chunk_by(same_passages) {
-        for chunk in group.chunks(size) {
-            batches.push(assemble(chunk, &folio.context));
+        let material_images: usize = group[0]
+            .passages
+            .iter()
+            .filter_map(|(_, section)| section.passage.as_ref())
+            .map(|passage| passage.images.len())
+            .sum();
+        let mut start = 0;
+        while start < group.len() {
+            let mut end = start;
+            let mut images = material_images;
+            while end < group.len() && end - start < size {
+                let next_images = group[end].question.images.len();
+                // 仅当新加入题目本身携带图片时才受图片上限拆批，避免材料图多于上限时把无图子题逐题拆分。
+                if end > start && next_images > 0 && images + next_images > MAX_IMAGES_PER_BATCH {
+                    break;
+                }
+                images += next_images;
+                end += 1;
+            }
+            batches.push(assemble(&group[start..end], &folio.context));
+            start = end;
         }
     }
     Ok(batches)
