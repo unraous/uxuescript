@@ -11,7 +11,7 @@ import { SELECTORS } from "@injected/chaoxing/selectors.js";
  * @param {Document} taskDoc
  */
 const classifyTask = (taskDoc) => {
-  const url = taskDoc.location.href;
+  const url = taskDoc.location?.href ?? "";
   if (url.includes(SELECTORS.urls.video)) return "Video";
   if (url.includes(SELECTORS.urls.audio)) return "Audio";
   if (url.includes(SELECTORS.urls.pdf)) return "PDF";
@@ -84,15 +84,18 @@ export const handleTab = async (chapterDoc) => {
       SELECTORS.taskPoint.iframeTag,
       container,
       "未找到任务点 iframe 节点",
+      15000,
     );
     const taskDoc = await wait.iframeDoc(
       null,
       SELECTORS.taskPoint.iframeTag,
       container,
       "获取任务文档失败，文档对象为空",
+      15000,
     );
     console.info(taskInfo);
 
+    const taskUrl = taskDoc.location?.href ?? "";
     const type = classifyTask(taskDoc);
     if (debugging && !config.debugTaskTypes.includes(type)) continue;
     await emit.taskProgress(index, type);
@@ -107,11 +110,20 @@ export const handleTab = async (chapterDoc) => {
 
     await cooldown();
     await safeRun(async () => {
-      assert(handler, `未识别的任务点类型: ${taskDoc.location.href}`);
+      assert(handler, `未识别的任务点类型: ${taskUrl}`);
       if (type === "Quiz" || type === "Classroom")
         assert(config.hasBackend, `未开启后端服务，无法处理${type}任务点`);
 
-      await handler(taskDoc, container);
+      let activeDoc = taskDoc;
+      try {
+        activeDoc =
+          /** @type {HTMLIFrameElement|null} */ (
+            container.querySelector(SELECTORS.taskPoint.iframeTag)
+          )?.contentDocument ?? taskDoc;
+      } catch {
+        // 保持既有文档引用，由对应处理器处理异常。
+      }
+      await handler(activeDoc, container);
       if (!debugging) await taskPointComplete(container);
     }, `${taskInfo} 处理异常，自动跳过，任务点类别：${type}`);
   }
